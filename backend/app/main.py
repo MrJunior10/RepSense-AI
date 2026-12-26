@@ -1,0 +1,139 @@
+import math
+import os
+import time
+from collections import deque
+from collections.abc import Callable
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import SecretStr
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .diagnostics import Diagnostic
+from .mock import MockCoach
+from .models import Coach, CoachingRequest, CoachResponse, Health
+from .sarvam import ProviderError, SarvamCoach
+from .voice import MAX_CLIP, MockVoice, SarvamVoice, VoiceProvider, VoiceSettings
+from .voice_routes import register_voice
+
+REQUESTS_PER_MINUTE = 8
+MAX_BODY_BYTES = 8192
+
+
+def configured_coach() -> Coach:
+    mode = os.getenv("REPSENSE_MODE", "mock")
+    if mode == "mock":
+        return MockCoach()
+    if mode != "live":
+        raise RuntimeError("REPSENSE_MODE must be mock or live.")
+    return SarvamCoach(_live_key())
+
+
+def _live_key() -> SecretStr:
+    key = os.getenv("SARVAM_API_KEY", "").strip()
+    if (
+        not key
+        or key == "replace-with-backend-runtime-secret"
+        or not all(33 <= ord(char) <= 126 for char in key)
+    ):
+        raise RuntimeError("Live mode requires SARVAM_API_KEY in the backend runtime.")
+    return SecretStr(key)
+
+
+def configured_voice(coach: Coach, injected: bool) -> VoiceProvider | None:
+    switch = os.getenv("REPSENSE_VOICE", "on" if coach.mode == "mock" else "off")
+    if switch == "off":
+        return None
+    if switch != "on":
+        raise RuntimeError("REPSENSE_VOICE must be on or off.")
+    if coach.mode == "mock":
+        return MockVoice()
+    if injected:
+        return None
+    settings = VoiceSettings.checked(
+        os.getenv("REPSENSE_TTS_MODEL", "bulbul:v4-flash"), os.getenv("REPSENSE_TTS_SPEAKER")
+    )
+    return SarvamVoice(_live_key(), settings)
+
+
+class RateLimit:
+    """One process-wide sliding window for this local, single-user demo."""
+
+    def __init__(self, per_minute: int = REQUESTS_PER_MINUTE, ceiling: int | None = None):
+        self.calls: deque[float] = deque()
+        self.per_minute = per_minute
+        self.ceiling = ceiling
+        self.total = 0
+
+    def acquire(self) -> None:
+        now = time.monotonic()
+        while self.calls and now - self.calls[0] >= 60:
+            self.calls.popleft()
+        if self.ceiling is not None and self.total >= self.ceiling:
+            raise HTTPException(429, "Local request allowance reached.")
+        if len(self.calls) >= self.per_minute:
+            wait = math.ceil(60 - (now - self.calls[0]))
+            raise HTTPException(429, "Too many coaching requests.", {"Retry-After": str(wait)})
+        self.calls.append(now)
+        self.total += 1
+
+
+def create_app(
+    coach: Coach | None = None,
+    *,
+    on_provider_error: Callable[[Diagnostic], None] | None = None,
+    voice: VoiceProvider | None = None,
+) -> FastAPI:
+    provider = coach if coach is not None else configured_coach()
+    limit = RateLimit()
+    api = FastAPI(title="RepSense AI", version="0.1.0", docs_url=None, redoc_url=None)
+    api.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"])
+
+    @api.middleware("http")
+    async def guard_request(request: Request, call_next):
+        if request.method == "POST":
+            headers = request.headers
+            clip = request.url.path == "/api/voice/transcribe"
+            expected = "audio/wav" if clip else "application/json"
+            if headers.get("content-type", "").split(";")[0].strip().lower() != expected:
+                return JSONResponse({"detail": "Unsupported content type."}, status_code=415)
+            # Only the microphone endpoint accepts a larger fixed-length body.
+            size = headers.get("content-length", "")
+            if "transfer-encoding" in headers or not size.isdecimal():
+                return JSONResponse({"detail": "Content length required."}, status_code=411)
+            if len(size) > 6 or int(size) > (MAX_CLIP if clip else MAX_BODY_BYTES):
+                return JSONResponse({"detail": "Request too large."}, status_code=413)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @api.exception_handler(RequestValidationError)
+    async def invalid_input(request: Request, exc: RequestValidationError):
+        # Never reflect raw user input or validation internals.
+        return JSONResponse({"detail": "Check the request."}, status_code=422)
+
+    @api.get("/api/health")
+    async def health() -> Health:
+        return Health(mode=provider.mode)
+
+    @api.post("/api/coach")
+    async def coach_answer(body: CoachingRequest) -> CoachResponse:
+        if body.mode != provider.mode:
+            raise HTTPException(409, "Provider mode changed. Reload before submitting.")
+        limit.acquire()
+        try:
+            answer = await provider.answer(body)
+        except ProviderError as exc:
+            # Only the one-shot, in-process smoke check supplies this observer.
+            if on_provider_error is not None:
+                on_provider_error(exc.diagnostic)
+            raise HTTPException(exc.status, str(exc)) from None
+        except Exception:
+            # Prevent an unexpected transport error from logging headers or user text.
+            raise HTTPException(502, "Coaching failed. Check the backend.") from None
+        return CoachResponse(answer=answer, language=body.language, mode=provider.mode)
+
+    speech = voice if voice is not None else configured_voice(provider, coach is not None)
+    register_voice(api, provider.mode, speech, limit, RateLimit)
+    return api
