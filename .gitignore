@@ -81,3 +81,8 @@ Desktop.ini
 *.tmp
 tmp/
 .tmp/
+# Private evaluation labels, tools and recording-level notes
+/frontend/checks/vision/
+/docs/VISION_*.md
+*.task
+!frontend/public/models/pose_lite_v1.task

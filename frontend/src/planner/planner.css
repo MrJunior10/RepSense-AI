@@ -1,0 +1,297 @@
+.week {
+  padding-block: 34px 18px;
+}
+.week-title,
+.week-row,
+.week-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.week-title {
+  margin-bottom: 24px;
+}
+.week-title h1 {
+  font-size: clamp(46px, 5vw, 68px);
+  margin-top: 10px;
+}
+.week-grid,
+.week-stack {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.week .panel {
+  background: linear-gradient(130deg, #1c1e21, #151619 70%);
+  padding: clamp(16px, 2.2vw, 28px);
+}
+.week .week-calendar {
+  background: radial-gradient(ellipse at top right, #30382366, transparent 65%), #191b1d;
+}
+.week-muted,
+.week-cue,
+.week-history p,
+.week small {
+  color: #b7bac2;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.week-muted,
+.week-cue {
+  margin-top: 8px;
+}
+.week-row b,
+.week-kicker,
+.week-notice {
+  color: var(--color-lime);
+  font-size: 14px;
+  font-weight: 650;
+}
+.week-notice {
+  margin: 12px 0;
+}
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 0.55vw, 10px);
+  margin-block: 18px 10px;
+}
+.week-days > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-muted);
+  border-radius: 10px;
+  border: 1px dashed #383a40;
+  height: 78px;
+}
+.week-days button {
+  background: #23252a;
+  border: 1px solid #44474d;
+  color: #fff;
+  font-weight: 750;
+  font-size: 16px;
+}
+.week-days button:hover {
+  border-color: var(--color-lime);
+}
+.week-days button[aria-pressed="true"] {
+  background: var(--color-lime);
+  color: #0e100b;
+  border-color: var(--color-lime);
+}
+.week-days span:first-child {
+  font-size: 12px;
+  font-weight: 550;
+}
+.week-kicker {
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-size: 12px;
+}
+.week-session h2 {
+  margin-top: 12px;
+  font-size: clamp(21px, 2vw, 26px);
+}
+.week-session ol {
+  margin: 18px 0;
+  display: grid;
+  gap: 10px;
+}
+.week-session li {
+  padding: 16px;
+  border: 1px solid var(--edge);
+  background: #101114;
+  border-radius: 12px;
+}
+.week-cue p {
+  margin-top: 5px;
+  color: white;
+  line-height: 1.8;
+  font-size: 16px;
+}
+.week-translation,
+.week-history {
+  border-top: 1px solid #35373d;
+  margin-block: 20px;
+  padding-top: 16px;
+}
+.week-translation label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.week-actions {
+  align-items: end;
+  justify-content: flex-start;
+}
+.week label {
+  color: #c3c5ce;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+.week select,
+.week input {
+  display: block;
+  max-width: 100%;
+  background: #0e0f11;
+  color: #fff;
+  border-radius: 10px;
+  min-height: 46px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 15px;
+  border: 1px solid #42444a;
+  margin-top: 6px;
+}
+.week input {
+  width: 124px;
+}
+.week-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 14px;
+  margin: 20px 0;
+}
+.week-fields select {
+  width: 100%;
+}
+.week .primary,
+.week .coach-link {
+  min-height: 46px;
+  height: auto;
+  font-size: 14px;
+  justify-content: center;
+  padding: 10px 16px;
+}
+.week .primary:disabled,
+.week .coach-link:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.week-edit {
+  margin-bottom: 18px;
+}
+.week-bar {
+  display: grid;
+  grid-template-columns: 74px 1fr 40px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 15px;
+}
+.week-bar strong {
+  text-align: right;
+}
+.week-bar progress {
+  width: 100%;
+  height: 8px;
+  appearance: none;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #34363b;
+  accent-color: var(--color-lime);
+}
+.week-bar progress::-webkit-progress-bar {
+  background: #34363b;
+}
+.week-bar progress::-webkit-progress-value {
+  background: var(--color-lime);
+  border-radius: 8px;
+}
+.week-bar progress::-moz-progress-bar {
+  background: var(--color-lime);
+}
+.week-history {
+  margin-bottom: 0;
+}
+.week-history summary {
+  font-weight: 680;
+  cursor: pointer;
+}
+.week-history ul {
+  max-height: 310px;
+  overflow-y: auto;
+}
+.week-history li {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.week .week-history button {
+  padding: 12px;
+  color: #c3c5ce;
+}
+.week-clear {
+  display: flex;
+  align-items: center;
+  color: #ffc0b9;
+  font-size: 14px;
+  gap: 8px;
+  min-height: 42px;
+}
+.week .week-data .coach-link {
+  margin: 16px 0 4px;
+}
+.week dialog .week-actions {
+  margin-top: 20px;
+}
+@media (min-width: 880px) {
+  .week-grid {
+    grid-template-columns: minmax(0, 1.8fr) minmax(302px, 1fr);
+  }
+}
+@media (max-width: 1120px) {
+  header nav {
+    gap: 18px;
+  }
+}
+@media (max-width: 600px) {
+  header nav {
+    gap: 4px;
+    justify-content: space-between;
+  }
+  header nav button {
+    font-size: clamp(11px, 3vw, 13px);
+  }
+  .week-title .coach-link {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .week {
+    padding-top: 20px;
+  }
+  .week-days > * {
+    height: 62px;
+    font-size: 10px;
+  }
+  .week-days span:first-child {
+    font-size: 10px;
+  }
+  .week .week-row {
+    gap: 6px;
+  }
+  .week-actions > * {
+    max-width: 100%;
+  }
+  .week form label,
+  .week input,
+  .week form .primary {
+    width: 100%;
+  }
+  .week-cue,
+  .week-muted {
+    font-size: 13px;
+  }
+}

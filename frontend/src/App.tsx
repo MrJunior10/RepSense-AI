@@ -26,6 +26,11 @@ import {
   type Language,
   languages,
 } from "./api";
+import { useJournal } from "./planner/journal";
+import { Planner } from "./planner/Planner";
+import { PlanTools } from "./planner/PlanTools";
+import { Reflections, useNotes } from "./planner/Reflections";
+import "./planner/features.css";
 import { MovementStrip } from "./training/ExercisePicker";
 import { Training } from "./training/Training";
 import type { ExerciseId } from "./training/types";
@@ -39,7 +44,7 @@ const prompts = [
   { icon: Wind, question: "How do I cool down after a workout?" },
 ];
 
-const pages = ["Home", "Live Training", "AI Coach"] as const;
+const pages = ["Home", "My week", "Live Training", "Journal", "AI Coach"] as const;
 type Page = (typeof pages)[number];
 const statusLabels: Record<Connection, string> = {
   mock: "Mock mode",
@@ -111,7 +116,8 @@ function Header({
           In Live Training, choose a movement and follow its camera guide. Check framing at rest.
           Start the camera, press Start workout and hold the starting position until you see
           Counting reps. Video stays on this device. Switching exercises clears the set and turns
-          off the camera.
+          off the camera. Counts can miss real movements. Use My week to log actual activity
+          manually.
         </p>
         <p>
           Type a fitness question or choose a quick prompt. Select one of 11 reply languages, then
@@ -126,13 +132,20 @@ function Header({
           language to Sarvam 105B and uses credits. Only the backend operator can enable it.
         </p>
         <p>
-          Voice is optional. Live clips go to Saaras only after Send clip. Review your transcript
-          before asking the coach. Bulbul reads selected cues or replies. Live requests use credits.
-          Mock voice uses English samples and test tones.
+          Voice is optional. Coach and workout clips go to Saaras only after Send clip. Review your
+          transcript before asking the coach. Bulbul reads selected cues or replies. Live requests
+          use credits. Mock voice uses English samples and test tones.
         </p>
         <p>
-          Each question stands alone. RepSense saves no history. Leave out personal details and seek
-          professional advice for pain or injuries.
+          My week works without a camera. Apply preferences locally, log a completed session and
+          choose whether to save it in this browser. Live recommendations and translations are
+          separate paid actions. Find exercises from My week or AI Coach. Review changes before
+          applying them. Journal saves reflections separately and only Send clip sends journal audio
+          to Dictate.
+        </p>
+        <p>
+          Each question stands alone. RepSense saves no chat history. Leave out personal details and
+          seek professional advice for pain or injuries.
         </p>
       </dialog>
     </header>
@@ -140,6 +153,8 @@ function Header({
 }
 
 function App() {
+  const journal = useJournal();
+  const notes = useNotes();
   const [page, navigate] = useState<Page>("Home");
   const [selection, select] = useState<ExerciseId>("bodyweight_squat");
   const main = useRef<HTMLElement>(null);
@@ -164,7 +179,10 @@ function App() {
   const reply = useRef<HTMLHeadingElement>(null);
   const valid = /[\p{L}\p{N}]/u.test(question);
   const connected = connection === "mock" || connection === "live";
-  const discovery = useVoiceConfig(connection, page !== "Home");
+  const discovery = useVoiceConfig(
+    connection,
+    page === "AI Coach" || page === "Live Training" || page === "Journal",
+  );
   const voice = discovery.config;
 
   useEffect(() => {
@@ -224,7 +242,16 @@ function App() {
         }}
       />
       <main className="route" key={page} tabIndex={-1} ref={main}>
-        {page === "Live Training" ? (
+        {page === "Journal" ? (
+          <Reflections notes={notes} store={journal} voice={voice} message={discovery.message} />
+        ) : page === "My week" ? (
+          <Planner
+            store={journal}
+            connection={connection}
+            openJournal={() => navigate("Journal")}
+            entries={notes.notes.length}
+          />
+        ) : page === "Live Training" ? (
           <Training
             leaveGuard={leaveGuard}
             voice={voice}
@@ -271,8 +298,14 @@ function App() {
               </div>
               <MovementStrip choose={train} />
               <p className="home-note">
-                Set a target, follow the camera guide and review your reps. Ask for a coaching tip
-                in any of 11 languages.
+                Prefer to train without a camera?{" "}
+                <button
+                  type="button"
+                  className="text-lime underline"
+                  onClick={() => navigate("My week")}
+                >
+                  Plan your week and log workouts
+                </button>
               </p>
             </section>
           </>
@@ -289,6 +322,7 @@ function App() {
                 </p>
               </div>
             </div>
+            <PlanTools connection={connection} store={journal} coach />
             <div className="workspace grid items-start gap-5">
               <section className="panel coach" aria-labelledby="coach-title">
                 {answer ? (

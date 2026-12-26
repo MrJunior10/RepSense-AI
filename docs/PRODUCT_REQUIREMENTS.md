@@ -38,7 +38,7 @@ See [manual acceptance](PHASE_2_ACCEPTANCE.md) for open hardware checks. The sys
 | P4 | Try coaching without credits | With default settings, the same request produces the same local answer. Mock examples are clearly labeled. No outbound provider traffic occurs. |
 | P5 | Receive contextual live guidance | When explicitly enabled, Sarvam 105B receives the current question and instructions addressing the chosen language, exercise, time, equipment and experience if mentioned. Output should be brief and practical. |
 | P6 | Understand failures | Rejected, timed-out or incomplete calls produce an error, retain the draft and never synthesize a replacement answer. A second submission requires user action. |
-| P7 | Use the app privately | No raw media, history, identifiers, analytics or profile storage. No permissions prompt. No subscription key in browser resources, logs, responses or Git. |
+| P7 | Use the app privately | No stored media or conversation history, accounts or analytics. Manual planner data stays in memory unless the user saves it locally. No subscription key in browser resources, logs, responses or Git. |
 | P8 | Use common devices | All actions have keyboard access, visible focus, readable contrast and reduced-motion support. At phone width the editor and quick prompts stack. |
 
 ## Phase 3 voice requirements
@@ -62,7 +62,8 @@ English (`en`), Hindi (`hi`), Bengali (`bn`), Tamil (`ta`), Telugu (`te`), Marat
 - Mock data demonstrates three topics. Basic keyword matching, including a caution for some symptom terms, cannot detect every health issue. It is unsuitable for screening or triage.
 - General fitness education only. Do not promise diagnosis, clinical accuracy, injury prevention, visual assessment, or individual medical advice.
 - The 1,100-credit budget is managed by the owner. Direct requests are bounded and user-initiated. No scheduled calls, automatic retries or paid smoke tests in automation.
-- Excluded are other exercise variants, accounts, SQLite history, adaptive plans, progress charts, streaks, persistent recordings, always-on listening, translation APIs, subscriptions, payments and deployment. Show no controls or statistics for unavailable functionality.
+- [My week](PHASE_5.md) offers preference-based weekly planning, opt-in exercise recommendations, cue translation and an erasable manual activity log. All progress charts use recorded entries only. This catalog is independent of the supported camera movements.
+- Excluded are additional camera variants, accounts, SQLite history, automatic progression, streaks, persistent recordings, always-on listening, subscriptions, payments and deployment. Show no controls or statistics for unavailable functionality.
 
 ## Future validation questions
 

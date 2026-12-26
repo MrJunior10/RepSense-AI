@@ -1,0 +1,112 @@
+{
+  "squat": {
+    "name": "Mini squat",
+    "region": "lower",
+    "muscles": "thighs and glutes",
+    "category": "strength",
+    "alternatives": ["heel", "march", "step", "hinge"],
+    "tags": "bodyweight sit to stand",
+    "equipment": "none",
+    "level": "beginner"
+  },
+  "heel": {
+    "name": "Heel raise",
+    "region": "lower",
+    "muscles": "calves",
+    "category": "strength",
+    "alternatives": ["squat", "march", "step", "hinge"],
+    "tags": "standing balance",
+    "equipment": "none",
+    "level": "beginner"
+  },
+  "step": {
+    "name": "Side step",
+    "region": "lower",
+    "muscles": "hips and legs",
+    "category": "cardio",
+    "alternatives": ["march", "heel", "squat", "hinge"],
+    "tags": "gentle lateral low impact",
+    "equipment": "none",
+    "level": "beginner"
+  },
+  "march": {
+    "name": "March in place",
+    "region": "lower",
+    "muscles": "hip flexors and thighs",
+    "category": "cardio",
+    "alternatives": ["step", "squat", "heel", "hinge"],
+    "tags": "short home walking warm up",
+    "equipment": "none",
+    "level": "beginner"
+  },
+  "press": {
+    "name": "Wall push-up",
+    "region": "upper",
+    "muscles": "chest and triceps",
+    "category": "strength",
+    "alternatives": ["squeeze", "roll", "reach", "curl", "hammer"],
+    "tags": "alternative to floor push-ups wall pushing",
+    "equipment": "none",
+    "level": "beginner"
+  },
+  "roll": {
+    "name": "Shoulder roll",
+    "region": "upper",
+    "muscles": "shoulders and upper back",
+    "category": "mobility",
+    "alternatives": ["squeeze", "reach", "press", "curl", "hammer"],
+    "tags": "gentle posture warm up",
+    "equipment": "none",
+    "level": "beginner"
+  },
+  "curl": {
+    "name": "Dumbbell curl",
+    "region": "upper",
+    "muscles": "biceps",
+    "category": "strength",
+    "alternatives": ["hammer", "press", "squeeze", "roll", "reach"],
+    "tags": "upper body arms weights",
+    "equipment": "dumbbells",
+    "level": "beginner"
+  },
+  "squeeze": {
+    "name": "Shoulder blade squeeze",
+    "region": "upper",
+    "muscles": "upper back",
+    "category": "mobility",
+    "alternatives": ["roll", "reach", "press", "curl", "hammer"],
+    "tags": "posture pull shoulder blades",
+    "equipment": "none",
+    "level": "beginner"
+  },
+  "reach": {
+    "name": "Forward reach",
+    "region": "upper",
+    "muscles": "shoulders and arms",
+    "category": "mobility",
+    "alternatives": ["roll", "squeeze", "press", "curl", "hammer"],
+    "tags": "low impact alternative to push-ups",
+    "equipment": "none",
+    "level": "beginner"
+  },
+  "hammer": {
+    "name": "Hammer curl",
+    "region": "upper",
+    "muscles": "forearms and biceps",
+    "category": "strength",
+    "alternatives": ["curl", "press", "reach", "roll", "squeeze"],
+    "tags": "upper body arm weights neutral grip",
+    "equipment": "dumbbells",
+    "level": "regular"
+  },
+  "hinge": {
+    "name": "Standing hip hinge",
+    "region": "lower",
+    "muscles": "glutes and hamstrings",
+    "category": "strength",
+    "alternatives": ["squat", "step", "heel", "march"],
+    "tags": "bodyweight hip movement",
+    "equipment": "none",
+    "level": "regular"
+  }
+}

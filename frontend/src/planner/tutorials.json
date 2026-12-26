@@ -1,0 +1,17 @@
+{
+  "heel": {
+    "script": "Hold a steady support. Slowly lift both heels. Pause, then lower with control.",
+    "hi": "सहारा लेकर दोनों एड़ियाँ धीरे उठाएँ और नीचे लाएँ।",
+    "ta": "ஆதரவுடன் இரு குதிகால்களையும் மெதுவாக உயர்த்தி இறக்கவும்."
+  },
+  "roll": {
+    "script": "Relax your arms. Lift your shoulders gently. Roll them back, then let them settle.",
+    "hi": "बाँहें ढीली रखें और कंधों को धीरे पीछे घुमाएँ।",
+    "ta": "கைகளைத் தளர்த்தி தோள்களை மெதுவாகப் பின்னால் சுழற்றவும்."
+  },
+  "press": {
+    "script": "Place your palms on a sturdy wall. Bend your elbows slowly. Gently push back.",
+    "hi": "मज़बूत दीवार पर हथेलियाँ रखें। कोहनियाँ मोड़ें और धीरे पीछे जाएँ।",
+    "ta": "சுவரில் உள்ளங்கைகளை வைத்து முழங்கைகளை மடக்கி மெதுவாகத் தள்ளவும்."
+  }
+}

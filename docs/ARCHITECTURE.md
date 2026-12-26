@@ -1,4 +1,10 @@
-# RepSense AI architecture · Phase 4.1
+# RepSense AI architecture · Phase 7
+
+[Phase 7](PHASE_7.md) adds asynchronous, single-process jobs in `jobs.py`. The browser uses same-origin raw uploads for sheets, typed JSON for dubbing and an ephemeral random header for status, audio and local deletion. `sheets.py` checks PNG and classic PDF structure, owns the extraction schema and filters results. `academy.py` binds fixed lessons to hashes and validates signed transfers and WAV exports. See Phase 7 for caps, timeouts, privacy and deployment prerequisites. Vision, CSP and speech capture are unchanged.
+
+[Phase 6](PHASE_6.md) adds `feature_routes.py` for same-origin exercise search, workout changes, journal dictation and local usage. `feature_client.py` limits outbound operations to three fixed HTTPS routes. `discovery.py` owns the non-personal index, `adaptation.py` validates typed decisions, and `dictation.py` composes short clips. The journal has its own browser storage key and opt-in control. No journal text goes to these endpoints. Recording consent and sending are separate.
+
+[My week](PHASE_5.md) keeps the plan and manual log in React, with an optional validated browser copy. Two explicit same-origin actions cross the FastAPI boundary. The planner sends preferences for structured exercise selection and uses a separate translation request for approved cues. Neither action accepts history, media or arbitrary text. Live Training stays at Phase 4.1.
 
 ## Runtime and trust boundaries
 
@@ -25,7 +31,7 @@ Browser on 127.0.0.1:5173
        local cues                HTTPS to Sarvam 105B
 ```
 
-Home routes to the chosen exercise or a dedicated AI Coach. The browser retains the current draft, language, mode and latest general answer in memory. Selecting a prompt populates the editor. The latest reply replaces the editor until the user edits or asks another question. No conversation history, local storage, analytics or remote fonts. Training mounts separately, keeps the session in memory and discards it on navigation. Pose frames are processed transiently. A paused preview stays on, skips new inferences and excludes paused time. Hiding the document ends capture. See [Pose engine](POSE_ENGINE.md).
+Home routes to the chosen exercise or a dedicated AI Coach. The browser retains the current draft, language, mode and latest general answer in memory. Selecting a prompt populates the editor. The latest reply replaces the editor until the user edits or asks another question. Chat uses no persistent storage. There are no analytics or remote fonts. Training mounts separately, keeps the session in memory and discards it on navigation. Pose frames are processed transiently. A paused preview stays on, skips new inferences and excludes paused time. Hiding the document ends capture. See [Pose engine](POSE_ENGINE.md).
 
 Vite proxies relative `/api/` requests for development and preview. Both services bind to loopback. The API checks Host and fixed-length POSTs and allows no cross-origin client. Vite disables dotenv loading. Permissions Policy limits camera and microphone to self and denies location. CSP restricts worker creation and connections to local sources with a loopback WebSocket allowance for dev updates. Keep these headers on worker responses too. Voice discovery exposes mode, non-secret model and speaker IDs and attempt counters.
 
@@ -35,7 +41,7 @@ The interface distinguishes per-exercise visibility from a qualifying start, tim
 
 [The registry](../frontend/src/training/exercises.ts) pairs each exercise with its setup, analyzer configuration, phases, cues, measurements and summary conversion. Squats retain the original state machine. The new analyzers share [cycle timing and transitions](../frontend/src/training/cycle.ts) and use exercise-specific arm or leg measurements. One camera, detector, overlay, feedback scheduler and active timer serve the selected set.
 
-Switching ends the old session, invalidates camera callbacks, clears any armed start, unmounts voice input and playback, and requires explicit camera start and calibration. The target carries over. Reset keeps the exercise. Switching, reset and in-app navigation check for recorded active or paused reps before discarding. Hidden-page cleanup always releases hardware. Summary unmount aborts the client request. Cancellation cannot reverse upstream charges. Future routines can coordinate distinct sessions using the typed summaries. No repository writes, history or planner are enabled.
+Switching ends the old session, invalidates camera callbacks, clears any armed start, unmounts voice input and playback, and requires explicit camera start and calibration. The target carries over. Reset keeps the exercise. Switching, reset and in-app navigation check for recorded active or paused reps before discarding. Hidden-page cleanup always releases hardware. Summary unmount aborts the client request. Cancellation cannot reverse upstream charges. Camera sessions never populate manual history.
 
 ## Phase 3 voice boundary
 

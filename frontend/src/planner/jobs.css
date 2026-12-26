@@ -1,0 +1,92 @@
+.job-panel {
+  padding: clamp(1rem, 3vw, 1.6rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #f6f8ef;
+}
+.job-panel summary,
+.job-panel legend {
+  font-weight: 700;
+  cursor: pointer;
+}
+.job-panel summary svg {
+  display: inline;
+  vertical-align: middle;
+  color: #c1fa53;
+  margin-right: 0.5rem;
+}
+.job-panel p {
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: #b7bcbf;
+  margin: 0.8rem 0;
+}
+.job-panel a,
+.job-panel strong,
+.job-panel button:where(:not(.coach-link)),
+.lesson-link {
+  color: #c1fa53;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.job-panel fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.job-panel label {
+  display: block;
+  font-size: 0.9rem;
+  margin: 0.5rem 0;
+}
+.job-panel input:not([type="checkbox"]),
+.job-panel select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  background: #111414;
+  color: #f4f6f0;
+  border: 1px solid #484d49;
+  border-radius: 0.65rem;
+  padding: 0.65rem;
+  margin-top: 0.3rem;
+}
+.job-panel input[type="checkbox"] {
+  accent-color: #baf451;
+  vertical-align: middle;
+  height: 18px;
+  width: 18px;
+}
+.job-panel button,
+.lesson-link {
+  min-height: 44px;
+  margin: 0.3rem 0.6rem 0.3rem 0;
+}
+.job-panel :disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.job-panel .sheet-row {
+  margin: 0.8rem 0;
+  padding: 1rem;
+  background: #202324;
+  border-radius: 1rem;
+}
+.sheet-row strong {
+  display: block;
+  text-decoration: none;
+  font-size: 0.86rem;
+}
+.sheet-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 0.4rem 0.9rem;
+}
+.sheet-fields label {
+  min-width: 0;
+}
+.job-panel audio {
+  display: block;
+  max-width: 100%;
+  margin: 1rem 0;
+}

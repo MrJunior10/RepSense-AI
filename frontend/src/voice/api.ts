@@ -142,6 +142,38 @@ export async function transcribe(
   return data.transcript;
 }
 
+export async function dictate(
+  config: Config,
+  language: Language,
+  input: Blob | string,
+  signal: AbortSignal,
+) {
+  const { mode } = config;
+  if ((mode === "mock") !== (typeof input === "string"))
+    throw new SpeechError("Unexpected journal mode.");
+  const response =
+    typeof input === "string"
+      ? await post("/api/journal/sample", signal, JSON.stringify({ mode }), {
+          "Content-Type": "application/json",
+        })
+      : await post("/api/journal/dictate", signal, input, {
+          "Content-Type": "audio/wav",
+          "X-RepSense-Mode": mode,
+          "X-RepSense-Language": language,
+        });
+  const result = await response.json();
+  if (
+    result?.mode !== mode ||
+    result.language !== language ||
+    typeof result.text !== "string" ||
+    !result.text.trim() ||
+    result.text.length > 1200 ||
+    /[\p{Cc}]/u.test(result.text.replace(/[\r\n\t]/g, ""))
+  )
+    throw new SpeechError("Invalid journal draft. Type a reflection instead.");
+  return result.text;
+}
+
 export async function synthesize(
   config: Config,
   language: Language,

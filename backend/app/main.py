@@ -11,9 +11,14 @@ from pydantic import SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .diagnostics import Diagnostic
+from .feature_client import FeatureClient
+from .feature_routes import register_features
+from .jobs import Gateway, Jobs, register_jobs
 from .mock import MockCoach
 from .models import Coach, CoachingRequest, CoachResponse, Health
+from .planning import Planner, SamplePlanner, SarvamPlanner, register_planning
 from .sarvam import ProviderError, SarvamCoach
+from .sheets import MAX_SHEET
 from .voice import MAX_CLIP, MockVoice, SarvamVoice, VoiceProvider, VoiceSettings
 from .voice_routes import register_voice
 
@@ -84,6 +89,9 @@ def create_app(
     *,
     on_provider_error: Callable[[Diagnostic], None] | None = None,
     voice: VoiceProvider | None = None,
+    planner: Planner | None = None,
+    features: FeatureClient | None = None,
+    jobs: Jobs | None = None,
 ) -> FastAPI:
     provider = coach if coach is not None else configured_coach()
     limit = RateLimit()
@@ -94,15 +102,22 @@ def create_app(
     async def guard_request(request: Request, call_next):
         if request.method == "POST":
             headers = request.headers
-            clip = request.url.path == "/api/voice/transcribe"
+            clip = request.scope["path"].rstrip("/") in (
+                "/api/voice/transcribe",
+                "/api/journal/dictate",
+            )
             expected = "audio/wav" if clip else "application/json"
-            if headers.get("content-type", "").split(";")[0].strip().lower() != expected:
+            sheet = request.scope["path"].rstrip("/") == "/api/import"
+            allowed = ("application/pdf", "image/png") if sheet else (expected,)
+            if headers.get("content-type", "").split(";")[0].strip().lower() not in allowed:
                 return JSONResponse({"detail": "Unsupported content type."}, status_code=415)
-            # Only the microphone endpoint accepts a larger fixed-length body.
+            # Only fixed-length documents and short microphone uploads may exceed the JSON cap.
             size = headers.get("content-length", "")
             if "transfer-encoding" in headers or not size.isdecimal():
                 return JSONResponse({"detail": "Content length required."}, status_code=411)
-            if len(size) > 6 or int(size) > (MAX_CLIP if clip else MAX_BODY_BYTES):
+            if len(size) > 6 or int(size) > (
+                MAX_SHEET if sheet else MAX_CLIP if clip else MAX_BODY_BYTES
+            ):
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
@@ -136,4 +151,30 @@ def create_app(
 
     speech = voice if voice is not None else configured_voice(provider, coach is not None)
     register_voice(api, provider.mode, speech, limit, RateLimit)
+    if planner is None:
+        if provider.mode == "mock":
+            planner = SamplePlanner()
+        elif coach is None:
+            planner = SarvamPlanner(_live_key())
+    register_planning(
+        api, planner, provider.mode, RateLimit(4, 20 if provider.mode == "live" else None)
+    )
+    if features is None and provider.mode == "live" and coach is None:
+        features = FeatureClient(_live_key())
+    register_features(api, provider.mode, features, speech is not None, RateLimit)
+    if jobs is None:
+        gateways = {}
+        if coach is None and provider.mode == "live" and os.getenv("REPSENSE_DOCUMENT_AI") == "on":
+            gateways["sheet"] = Gateway(_live_key())
+        if coach is None and provider.mode == "live" and os.getenv("REPSENSE_DUBBING") == "on":
+            gateways["dub"] = Gateway(_live_key(), host=os.getenv("REPSENSE_DUB_STORAGE_HOST", ""))
+        jobs = Jobs(
+            provider.mode,
+            {
+                kind: RateLimit(4, 1 if provider.mode == "live" else None)
+                for kind in ("sheet", "dub")
+            },
+            gateways,
+        )
+    register_jobs(api, jobs)
     return api

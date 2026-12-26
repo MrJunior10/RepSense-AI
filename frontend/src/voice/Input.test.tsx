@@ -49,6 +49,34 @@ afterEach(() => {
 });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
+test("Dictate needs explicit capture and submission and discards cancelled audio", async () => {
+  const s = mic();
+  render(<VoiceInput journal config={config} language="ta" onText={s.output} />);
+  expect(s.getUserMedia).not.toHaveBeenCalled();
+  await act(async () => {
+    click("Record reflection");
+  });
+  s.feed();
+  click("Cancel");
+  expect(s.track.stop).toHaveBeenCalledOnce();
+  expect(s.request).not.toHaveBeenCalled();
+  await act(async () => {
+    click("Record reflection");
+  });
+  s.feed();
+  click("Stop recording");
+  expect(s.request).not.toHaveBeenCalled();
+  s.request.mockResolvedValue(
+    Response.json({ mode: "live", language: "ta", text: "இன்று பயிற்சி செய்தேன்" }),
+  );
+  await act(async () => {
+    click("Send clip");
+  });
+  expect(s.request).toHaveBeenCalledOnce();
+  expect(s.request.mock.calls[0]?.[0]).toBe("/api/journal/dictate");
+  expect(s.output).toHaveBeenCalledWith("இன்று பயிற்சி செய்தேன்");
+});
+
 test("explicit record, time display, bounded PCM clip and separate Send clip", async () => {
   const s = mic();
   render(<VoiceInput config={config} language="hi" onText={s.output} />);

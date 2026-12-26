@@ -1,6 +1,6 @@
 # RepSense AI roadmap
 
-Phase 4.1 is the current scope. Later phases are proposals requiring separate approval, a fresh privacy and credit review and current API documentation. See the [evidence register](HACKATHON_TRACKER.md).
+Phase 7 adds reviewed document imports and short audio tutorials to My week. The camera pipeline stays at Phase 4.1. See [combined acceptance and Phase 8 access gates](PHASE_7.md). Phase 8 is a proposal only.
 
 ## 1. Multilingual text coaching
 
@@ -67,17 +67,21 @@ Introduce a versioned SQLite repository for consented workout summaries and actu
 - Counts and streaks reconcile with recorded sessions across time zones and missed days. Empty histories show empty states.
 - Repository tests cover isolation, invalid data and transaction failure. No raw media is persisted.
 
-## 5. Adaptive workout planning
+## 5. Personalized fitness platform
 
-Use the verified exercise registry to constrain proposed workouts from Sarvam 105B. Consider declared goals, constraints, available equipment and any authorized performance summaries.
+Use declared preferences to build a repeating two- or three-day week. Offer explicit 105B exercise selection and Sarvam Translate for plan cues. Keep manual history and progress local.
 
 **Acceptance criteria**
 
 - Validate structured outputs against exercise and workload constraints. Users can change or decline a plan.
-- Explain which recorded observations informed each adjustment. Test missing history, inconsistent performance and provider failure.
+- Test empty history, actual manual entries, optional browser persistence, data deletion, unchanged exercise quantities and provider failure. No history is sent for planning.
 - Keep planning separate from diagnosis. Do not imply clinical accuracy. Only evaluate Prism if a specific user problem and measurable benefit emerge.
 
-## 6. Hackathon release candidate
+## 6. Intelligent fitness ecosystem
+
+Use Token Factory embeddings for discovery, Prism to classify change requests and Dictate for editable journal suggestions. Require separate consent for recording, submission and persistent storage. See the [product tracker](SARVAM_PRODUCTS.md). No vision work.
+
+## Future release candidate · separate approval required
 
 Prepare a reliable demonstration and review readiness for an approved public launch.
 

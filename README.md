@@ -2,7 +2,13 @@
 
 **Your Body. Your Language. Your AI Trainer.**
 
-Sarvam AI Hackathon · Hit the Gym · Phase 4.1
+Sarvam AI Hackathon · Hit the Gym · Phase 7
+
+**My week** now includes a fictional workout sheet, reviewed two-day imports and an Exercise Academy. For local synthetic tutorial audio, run `.\backend\prepare_academy.ps1` once on Windows with Microsoft Zira Desktop if the files are absent. Keep the backend in mock mode. [Setup, limits and Phases 5–7 acceptance](docs/PHASE_7.md). Both paid jobs are off by default.
+
+**Find exercises** in My week or AI Coach. Preview swaps and changes before applying them. **Journal** keeps editable reflections separate from workout totals. Mock mode provides keyword ranking, English change rules and a fixed voice sample. The live paths use Token Factory embeddings, Prism decisions and Dictate, with verification pending. [Phase 5 and 6 acceptance](docs/PHASE_6.md) · [Service tracker](docs/SARVAM_PRODUCTS.md)
+
+**My week** works without a camera. Set your goal, experience, time, equipment and training days. Apply a weekly routine locally, or explicitly request exercise choices and translate the plan cues. Log actual minutes to see your four-week activity. Saving on this browser is optional. [Planner guide and acceptance steps](docs/PHASE_5.md) · [Integration plan](docs/SARVAM_PRODUCTS.md)
 
 Choose an exercise, set a target and count complete movements on your device. Review the set, then choose whether to share its summary for coaching in your language. AI Coach also works without a camera.
 
@@ -137,7 +143,7 @@ To inspect the production build locally, keep the API running, use `npm.cmd run 
 
 ## Scope and design
 
-This build runs locally for one user. It has no accounts, always-on listening, workout storage, adaptive plans or analytics. It offers general fitness guidance only. Single-camera angles are approximate. Do not enter sensitive health details.
+This build runs locally for one user. My week can save preferences, a plan and manual sessions in this browser. There are no accounts, always-on listening or analytics. It offers general fitness guidance only. Single-camera angles are approximate. Do not enter sensitive health details.
 
 - [Pose engine](docs/POSE_ENGINE.md) describes local inference, geometry, third-party notices and limitations.
 - [Exercise evaluation](docs/EXERCISE_VALIDATION.md) separates synthetic coverage from real counts.

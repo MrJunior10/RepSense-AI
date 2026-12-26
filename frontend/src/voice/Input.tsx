@@ -1,7 +1,7 @@
 import { Mic, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Language } from "../api";
-import { type Config, problem, transcribe } from "./api";
+import { type Config, dictate, problem, transcribe } from "./api";
 import { type Recording, record } from "./microphone";
 import { commands, phrases } from "./phrases";
 import type { Player } from "./player";
@@ -10,11 +10,12 @@ type Props = {
   config: Config;
   language: Language;
   player?: Player;
+  journal?: boolean;
   onText: (text: string) => void;
 };
 type State = "idle" | "permission" | "recording" | "review" | "transcribing";
 
-export function VoiceInput({ config, language, onText, player }: Props) {
+export function VoiceInput({ config, language, onText, player, journal = false }: Props) {
   const [state, setState] = useState<State>("idle");
   const [ms, time] = useState(0);
   const [sample, setSample] = useState("pause");
@@ -81,7 +82,7 @@ export function VoiceInput({ config, language, onText, player }: Props) {
     player?.listen(true);
     setState("transcribing");
     try {
-      const text = await transcribe(config, language, input, task.signal);
+      const text = await (journal ? dictate : transcribe)(config, language, input, task.signal);
       if (task.signal.aborted || document.hidden) return;
       player?.listen(false);
       current.current(text);
@@ -100,7 +101,9 @@ export function VoiceInput({ config, language, onText, player }: Props) {
       <p className="notice">
         {mock
           ? "Mock input · English sample only. No microphone."
-          : "Recording needs microphone permission. Up to 6 seconds. Only Send clip shares audio with Sarvam Saaras and uses credits. RepSense keeps no recording."}
+          : journal
+            ? "Up to 6 seconds. Only Send clip shares audio, language and a fixed fitness vocabulary with Sarvam Dictate. Uses credits. No recording saved."
+            : "Recording needs microphone permission. Up to 6 seconds. Only Send clip shares audio with Sarvam Saaras and uses credits. RepSense keeps no recording."}
       </p>
       <div className="voice-row">
         {state === "idle" &&
@@ -121,13 +124,17 @@ export function VoiceInput({ config, language, onText, player }: Props) {
               )}
               <button className="voice-btn" type="button" onClick={send}>
                 <Mic size={16} />
-                {player ? "Run sample" : "Try sample transcript"}
+                {journal
+                  ? "Try sample reflection"
+                  : player
+                    ? "Run sample"
+                    : "Try sample transcript"}
               </button>
             </>
           ) : (
             <button className="voice-btn" type="button" onClick={begin}>
               <Mic size={16} />
-              {player ? "Record command" : "Record question"}
+              {journal ? "Record reflection" : player ? "Record command" : "Record question"}
             </button>
           ))}
         {state === "permission" && <span role="status">Waiting for microphone…</span>}
