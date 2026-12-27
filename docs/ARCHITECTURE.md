@@ -1,4 +1,6 @@
-# RepSense AI architecture · Phase 7
+# RepSense AI architecture · Phase 8
+
+[Phase 8](PHASE_8.md) adds `POST /api/plan/review` (Gemma 4 31B), `POST /api/companion/session` (one-use local authorization) and `WS /api/companion/stream` (managed session using the SDK's message models). Health headers advertise enabled paths without contacting Sarvam. Direct browser connections to Sarvam remain forbidden. A dedicated streaming worklet is used only after explicit live consent. The earlier six-second clip workflow is separate. Weekly export is local. No Cowork data endpoint exists.
 
 [Phase 7](PHASE_7.md) adds asynchronous, single-process jobs in `jobs.py`. The browser uses same-origin raw uploads for sheets, typed JSON for dubbing and an ephemeral random header for status, audio and local deletion. `sheets.py` checks PNG and classic PDF structure, owns the extraction schema and filters results. `academy.py` binds fixed lessons to hashes and validates signed transfers and WAV exports. See Phase 7 for caps, timeouts, privacy and deployment prerequisites. Vision, CSP and speech capture are unchanged.
 

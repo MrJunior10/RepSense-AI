@@ -1,6 +1,6 @@
 # Hit the Gym · evidence register
 
-The owner reports 102 points, Started status, three approved products and ten approved Indian languages. Nine product paths are implemented locally. Document AI and Content Studio have offline evidence only. See [service status](SARVAM_PRODUCTS.md) and [acceptance](PHASE_7.md).
+Owner update for published Phase 7 commit `f90e92e` — 140 points, 55/70 product points, eight approved products, ten approved Indian languages, 31/50 project quality, 10 feedback points, one streak day and one approved social post. Nine published product paths. The reason for five missing Token Factory points remains unconfirmed. Phase 8 changes are local and unsubmitted. See [product-by-product status](SARVAM_PRODUCTS.md) and [acceptance](PHASE_8.md).
 
 | Milestone | Evidence |
 | --- | --- |

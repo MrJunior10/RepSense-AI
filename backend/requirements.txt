@@ -18,7 +18,9 @@ pydantic_core==2.50.5
 Pygments==2.21.1
 pytest==9.2.0
 ruff==0.17.8
+sarvam-conv-ai-sdk==1.1.1
 starlette==1.11.2
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 uvicorn==0.58.0
+websockets==15.0.1

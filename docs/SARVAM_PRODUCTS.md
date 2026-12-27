@@ -1,12 +1,30 @@
 # Sarvam integration decisions
 
-Nine product paths implemented locally with offline tests. The owner reports three product approvals, ten language approvals and 102 points. Only general 105B coaching has owner-reported live evidence here. The new paths await live acceptance and organizer decisions. See the [Phases 5–7 checklist](PHASE_7.md).
+The owner reports 140 points, 55/70 for products, eight approved products and ten approved Indian languages. The nine published paths at `f90e92e` include Token Factory embeddings. Phase 8 is local. Official approval is separate from live acceptance. Earlier 105B general coaching has owner-reported live evidence. No Phase 5–8 live verification is inferred. See [owner setup, spend limits and acceptance](PHASE_8.md).
 
 ## Costs and access
 
 Check the [current rate card](https://docs.sarvam.ai/api/getting-started/pricing) and dashboard before any paid acceptance. Estimates use published pay-as-you-go rupee rates, excluding applicable taxes, plan discounts and rounding. Do not assume hackathon credits, rupees and separate platform allowances are interchangeable. The project-wide ceiling remains 1,100 credits. A 105B request with 500 input and 100 output tokens is about ₹0.0075 at ₹10/₹25 per million. A 500-character translation costs about ₹1 at ₹2 per thousand. No balance was queried.
 
-## Implemented product paths
+## Eleven-product tracker
+
+|Product|Local status|Official approval reported by owner|Verification still needed|
+|---|---|---|---|
+|Sarvam 105B|Implemented and offline verified, earlier general text live|Approved|Plan selection and summary|
+|Prism|Implemented and offline verified|Approved|Check probabilities and refusals|
+|Saaras|Implemented and offline verified|Approved|Live clip transcription|
+|Bulbul|Implemented and offline verified|Approved|Speaker and language quality|
+|Dictate|Implemented and offline verified|Approved|Reflection quality and consent|
+|Mayura / Sarvam Translate|Implemented and offline verified|Approved|Check meaning, numbering and scripts|
+|Document AI|Implemented and offline verified|Approved|Extract fidelity and retention discrepancy|
+|Content Studio|Implemented and offline verified|Approved|Rights, signing, billing, export and listening|
+|[Token Factory](https://docs.sarvam.ai/api/token-factory)|Published EmbeddingGemma 2 retrieval plus local [Gemma 4 31B](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) independent plan review|Unconfirmed, five points missing|Confirm eligibility and verify both paths separately|
+|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|SDK protocol bridge implemented locally, integration-ready with live access blocked|Unconfirmed|Entitlement, agent version, WSS host, retention and live conversation|
+|[Indus Cowork](https://www.sarvam.ai/products/indus-cowork)|Local export, original manual package and unregistered connector tool only|Unconfirmed|Organizer eligibility, price and authorized Cowork run|
+
+Approval of eight products does not explain why Token Factory received no points. [Managed Agents CLI](https://docs.sarvam.ai/managed-agents/cli/commands) expressly separates Cowork-built agents from Managed Agents. Neither a local file nor a proposed connector demonstrates a connected Cowork product. No additional points claimed.
+
+## Published path details
 
 |Product|Use and evidence|Still pending|
 |---|---|---|
@@ -22,16 +40,9 @@ Check the [current rate card](https://docs.sarvam.ai/api/getting-started/pricing
 
 |Product|Workflow and public API estimate|Still pending|
 |---|---|---|
-|[Document AI](https://docs.sarvam.ai/api-reference/doc-ai/job/extract)|One confirmed sheet → structured Basic Extract → editable review → confirmed local weekly plan. About ₹1 per page.|Confirm account capabilities, retention discrepancy, real extraction fidelity and organizer eligibility for Extract.|
+|[Document AI](https://docs.sarvam.ai/api-reference/doc-ai/job/extract)|One confirmed sheet → structured Basic Extract → editable review → confirmed local weekly plan. About ₹1 per page.|Confirm account capabilities, retention discrepancy and real extraction fidelity.|
 |[Content Studio](https://docs.sarvam.ai/creative/api/dubbing/overview)|Single-speaker original audio → preset voice dub → WAV export. Public API ₹40 per minute per target, under eight seconds here.|Confirm usage rights, billing pool, account access, signed storage host, voice, export and language quality. No owner media.|
 
-## Two remaining proposals
+## Phase 8 acceptance
 
-Account access and event eligibility need owner or organizer confirmation. No external workspaces, credentials or platform actions were used.
-
-|Product and use|Platform, access and indicative cost|Frontend and backend|Offline proof → owner-approved live acceptance and eligibility risk|
-|---|---|---|---|
-|[Cowork and Managed Agents](https://docs.sarvam.ai/managed-agents/features/schedules) · optional weekly recap and multilingual editorial review|The earlier Cowork guide redirected. Sarvam documents Managed Agents with a [server-side bearer credential](https://docs.sarvam.ai/managed-agents/authentication), authorized workspace, agent and channel. Scheduling uses `POST https://chat.sarvamclaw.sarvam.ai/v2/crons`. No verified Cowork unit price or confirmed product equivalence.|Only consider a paused workflow after consent. Preview a deliberately selected weekly aggregate or public catalog excerpt. No raw journal, media, private dataset or automatic export. Require review before sharing.|Test fixture recaps, consent cancellation and paused schedules. Confirm Cowork entitlement, retention, cap and organizer mapping first. If approved, check one manually triggered private draft and its deletion.|
-|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/web) · supervised check-in|Committed version, organization, workspace, app, account allowance and backend signer.|SDK supports proxy signing. Preserve self-only networking with a reviewed session relay. Separate microphone consent, hard time cap, immediate stop.|Verify entitlement, streaming terms, retention, permitted relay and price. No integration implemented.|
-
-Organizer clarification is required before counting [Managed Agents](https://docs.sarvam.ai/managed-agents/overview) as Cowork. See the [proposed Phase 8 gates](PHASE_7.md#phase-8-proposal-only).
+Review [the new contracts, dashboard setup, blocker list and organizer questions](PHASE_8.md). No paid action, account connection, publication or scoring change is implied.

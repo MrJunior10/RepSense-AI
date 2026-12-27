@@ -32,7 +32,8 @@ async function start(mode: "mock" | "live" = "mock", openCoach = true) {
 
 test("prompts are editable and only explicit submissions send a question", async () => {
   const request = await start();
-  expect(screen.getAllByRole("option")).toHaveLength(11);
+  expect(screen.getByLabelText("Reply language").querySelectorAll("option")).toHaveLength(11);
+  expect(screen.getByLabelText("Starting language").querySelectorAll("option")).toHaveLength(2);
   fireEvent.click(example());
   expect(question().value).toContain("squat form");
   fireEvent.change(question(), { target: { value: "  Squats at home?  " } });

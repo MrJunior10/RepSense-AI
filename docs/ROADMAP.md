@@ -1,6 +1,6 @@
 # RepSense AI roadmap
 
-Phase 7 adds reviewed document imports and short audio tutorials to My week. The camera pipeline stays at Phase 4.1. See [combined acceptance and Phase 8 access gates](PHASE_7.md). Phase 8 is a proposal only.
+Phase 8 adds a Gemma reviewer, a gated Voice Agents relay and a private weekly summary for manual Cowork use. See [acceptance and remaining gates](PHASE_8.md). Production recognition stays at Phase 4.1. The Cowork connection and organizer eligibility remain open.
 
 ## 1. Multilingual text coaching
 

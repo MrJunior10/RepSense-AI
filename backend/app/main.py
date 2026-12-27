@@ -4,12 +4,13 @@ import time
 from collections import deque
 from collections.abc import Callable
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .companion import Samvaad, Settings, register_companion
 from .diagnostics import Diagnostic
 from .feature_client import FeatureClient
 from .feature_routes import register_features
@@ -17,6 +18,7 @@ from .jobs import Gateway, Jobs, register_jobs
 from .mock import MockCoach
 from .models import Coach, CoachingRequest, CoachResponse, Health
 from .planning import Planner, SamplePlanner, SarvamPlanner, register_planning
+from .review import Gemma, register_review
 from .sarvam import ProviderError, SarvamCoach
 from .sheets import MAX_SHEET
 from .voice import MAX_CLIP, MockVoice, SarvamVoice, VoiceProvider, VoiceSettings
@@ -92,6 +94,8 @@ def create_app(
     planner: Planner | None = None,
     features: FeatureClient | None = None,
     jobs: Jobs | None = None,
+    gemma: Gemma | None = None,
+    companion: Samvaad | None = None,
 ) -> FastAPI:
     provider = coach if coach is not None else configured_coach()
     limit = RateLimit()
@@ -129,7 +133,10 @@ def create_app(
         return JSONResponse({"detail": "Check the request."}, status_code=422)
 
     @api.get("/api/health")
-    async def health() -> Health:
+    async def health(response: Response) -> Health:
+        if provider.mode == "live":
+            response.headers["X-RepSense-Review"] = "on" if gemma else "off"
+            response.headers["X-RepSense-Companion"] = "on" if companion else "off"
         return Health(mode=provider.mode)
 
     @api.post("/api/coach")
@@ -177,4 +184,23 @@ def create_app(
             gateways,
         )
     register_jobs(api, jobs)
+    if (
+        gemma is None
+        and coach is None
+        and provider.mode == "live"
+        and os.getenv("REPSENSE_GEMMA") == "on"
+    ):
+        gemma = Gemma(_live_key())
+    register_review(api, provider.mode, gemma, RateLimit(3, 1 if provider.mode == "live" else None))
+    if (
+        companion is None
+        and coach is None
+        and provider.mode == "live"
+        and os.getenv("REPSENSE_VOICE") == "on"
+        and os.getenv("REPSENSE_COMPANION") == "on"
+    ):
+        settings = Settings.configured()
+        if settings:
+            companion = Samvaad(settings, _live_key())
+    register_companion(api, companion if provider.mode == "live" else None, RateLimit(3))
     return api

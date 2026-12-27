@@ -2,5 +2,7 @@ fastapi>=0.120,<1
 pydantic>=2.12,<3
 httpx>=0.28,<0.29
 uvicorn>=0.38,<1
+sarvam-conv-ai-sdk==1.1.1
+websockets==15.0.1
 pytest>=9,<10
 ruff>=0.14,<1

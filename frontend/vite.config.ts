@@ -30,7 +30,10 @@ const local = {
   host: "127.0.0.1",
   strictPort: true,
   cors: false,
-  proxy: { "/api/": "http://127.0.0.1:8000" },
+  proxy: {
+    "^/api/companion/stream$": { target: "http://127.0.0.1:8000", ws: true },
+    "/api/": "http://127.0.0.1:8000",
+  },
   headers: {
     "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
     "Content-Security-Policy":

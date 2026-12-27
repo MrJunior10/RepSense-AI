@@ -2,7 +2,9 @@
 
 **Your Body. Your Language. Your AI Trainer.**
 
-Sarvam AI Hackathon · Hit the Gym · Phase 7
+Sarvam AI Hackathon · Hit the Gym · Phase 8 (local)
+
+**Review plan** in My week runs independent checks. The live reviewer uses Gemma 4 31B through Token Factory. **Fitness companion** in AI Coach rehearses controls in mock mode. The separate live Voice Agents relay is disabled by default. **Weekly review for Cowork** beside Activity creates a local, editable handoff. No automatic uploads. See [Phase 8 setup and acceptance](docs/PHASE_8.md) and the [eleven-product tracker](docs/SARVAM_PRODUCTS.md). Backend requirements now pin the Sarvam conversation SDK and WebSocket transport.
 
 **My week** now includes a fictional workout sheet, reviewed two-day imports and an Exercise Academy. For local synthetic tutorial audio, run `.\backend\prepare_academy.ps1` once on Windows with Microsoft Zira Desktop if the files are absent. Keep the backend in mock mode. [Setup, limits and Phases 5–7 acceptance](docs/PHASE_7.md). Both paid jobs are off by default.
 

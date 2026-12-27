@@ -35,6 +35,7 @@ import { MovementStrip } from "./training/ExercisePicker";
 import { Training } from "./training/Training";
 import type { ExerciseId } from "./training/types";
 import { useVoiceConfig } from "./voice/api";
+import { Companion } from "./voice/Companion";
 import { VoiceInput } from "./voice/Input";
 import { Listen } from "./voice/Voice";
 
@@ -134,7 +135,9 @@ function Header({
         <p>
           Voice is optional. Coach and workout clips go to Saaras only after Send clip. Review your
           transcript before asking the coach. Bulbul reads selected cues or replies. Live requests
-          use credits. Mock voice uses English samples and test tones.
+          use credits. Mock voice uses English samples and test tones. The separate Fitness
+          companion streams live microphone audio to Sarvam after consent and Start conversation.
+          End session stops it.
         </p>
         <p>
           My week works without a camera. Apply preferences locally, log a completed session and
@@ -184,11 +187,13 @@ function App() {
     page === "AI Coach" || page === "Live Training" || page === "Journal",
   );
   const voice = discovery.config;
+  const [talking, setTalking] = useState(false);
+  const [features, setFeatures] = useState({ review: false, companion: false });
 
   useEffect(() => {
     if (connection !== "checking") return;
     const controller = new AbortController();
-    checkHealth(controller.signal)
+    checkHealth(controller.signal, setFeatures)
       .then((mode) => {
         if (!controller.signal.aborted) setConnection(mode);
       })
@@ -246,6 +251,7 @@ function App() {
           <Reflections notes={notes} store={journal} voice={voice} message={discovery.message} />
         ) : page === "My week" ? (
           <Planner
+            reviewEnabled={features.review}
             store={journal}
             connection={connection}
             openJournal={() => navigate("Journal")}
@@ -322,7 +328,13 @@ function App() {
                 </p>
               </div>
             </div>
-            <PlanTools connection={connection} store={journal} coach />
+            <Companion
+              enabled={features.companion}
+              mode={connection}
+              key={connection}
+              onActive={setTalking}
+            />
+            <PlanTools connection={connection} store={journal} coach disabled={talking} />
             <div className="workspace grid items-start gap-5">
               <section className="panel coach" aria-labelledby="coach-title">
                 {answer ? (
@@ -343,7 +355,9 @@ function App() {
                     <p className="answer" dir="auto" lang={language}>
                       {answer}
                     </p>
-                    {voice && <Listen config={voice} language={language} text={answer} />}
+                    {voice && !talking && (
+                      <Listen config={voice} language={language} text={answer} />
+                    )}
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
                       <button
                         type="button"
@@ -409,6 +423,7 @@ function App() {
                       <span className="counter">{question.length} / 500</span>
                     </div>
                     {!busy &&
+                      !talking &&
                       (voice ? (
                         <div className="voice-editor">
                           <p className="font-semibold">

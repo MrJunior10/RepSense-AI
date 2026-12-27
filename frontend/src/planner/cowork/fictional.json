@@ -1,0 +1,8 @@
+{
+  "schema": "repsense.week.v1",
+  "fictional": true,
+  "currentPlannedSessions": 3,
+  "loggedSessions": 2,
+  "loggedMinutes": 27,
+  "reflection": "Short morning sessions were easier for me to fit in."
+}

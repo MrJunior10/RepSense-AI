@@ -33,6 +33,7 @@ import {
   type useJournal,
 } from "./journal";
 import { PlanTools } from "./PlanTools";
+import { Review, reviewPayload, sessionPair, WeeklyExport } from "./Review";
 import { SmartImport } from "./SmartImport";
 import "./planner.css";
 
@@ -116,8 +117,10 @@ export function Planner({
   store,
   connection,
   openJournal,
+  reviewEnabled = false,
   entries,
 }: {
+  reviewEnabled?: boolean;
   store: Store;
   connection: Connection;
   openJournal: () => void;
@@ -164,8 +167,7 @@ export function Planner({
   const done = week.find((e) => e.slot === slot);
   const daily = store.daily?.date === today ? store.daily : null;
   const duration = daily?.minutes ?? prefs.minutes;
-  const pair: [0 | 1 | 2, 1 | 3] =
-    daily?.kind === "upper" ? [1, 3] : slot === 2 ? [2, 1] : slot === 1 ? [2, 3] : [0, 1];
+  const pair: [0 | 1 | 2, 1 | 3] = daily?.kind === "upper" ? [1, 3] : sessionPair(slot);
   const connected = connection === "live" || connection === "mock";
   const live = connection === "live";
   const sets =
@@ -415,6 +417,14 @@ export function Planner({
               Select a workout to review or log it today. The schedule repeats weekly.
             </p>
           </section>
+          <Review
+            enabled={reviewEnabled}
+            key={JSON.stringify([connection, reviewPayload(plan, days)])}
+            plan={plan}
+            days={days}
+            mode={connection}
+            disabled={editing || !!busy}
+          />
           <SmartImport
             key={connection}
             mode={connection}
@@ -623,6 +633,7 @@ export function Planner({
         </div>
         <div className="week-stack">
           <Progress log={log} today={today} remove={ask} busy={!!busy} />
+          <WeeklyExport key={start} log={week} planned={prefs.days} />
           <button className="coach-link journal-link" type="button" onClick={openJournal}>
             Fitness journal · {entries} saved <ArrowRight size={17} />
           </button>

@@ -16,7 +16,10 @@ export type Language = keyof typeof languages;
 export type Mode = "mock" | "live";
 export type Connection = Mode | "checking" | "offline";
 
-export async function checkHealth(signal: AbortSignal): Promise<Mode> {
+export async function checkHealth(
+  signal: AbortSignal,
+  features?: (config: { review: boolean; companion: boolean }) => void,
+): Promise<Mode> {
   const response = await fetch("/api/health", {
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
@@ -24,6 +27,11 @@ export async function checkHealth(signal: AbortSignal): Promise<Mode> {
   if (response.ok) {
     const data = await response.json();
     if (data?.status === "ok" && (data.mode === "mock" || data.mode === "live")) {
+      if (!signal.aborted && data.mode === "live")
+        features?.({
+          review: response.headers?.get("X-RepSense-Review") === "on",
+          companion: response.headers?.get("X-RepSense-Companion") === "on",
+        });
       return data.mode;
     }
   }
