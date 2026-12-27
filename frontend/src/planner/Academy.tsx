@@ -1,6 +1,6 @@
 import { Headphones } from "lucide-react";
-import { useEffect, useState } from "react";
-import type { Connection } from "../api";
+import { useEffect, useRef, useState } from "react";
+import type { Connection, DubReadiness } from "../api";
 import { type Move, names } from "./journal";
 import tutorials from "./tutorials.json";
 import { useJob } from "./useJob";
@@ -14,26 +14,40 @@ export function Academy({
   mode,
   lesson = "heel",
   onLesson,
+  readiness = "off",
 }: {
   mode: Connection;
+  readiness?: DubReadiness;
   lesson?: Lesson;
   onLesson?: (l: Lesson) => void;
 }) {
   const job = useJob(mode, "dub");
+  const allowed =
+    mode === "mock" || (mode === "live" && (readiness === "pinned" || readiness === "sarvam-only"));
+  const readinessLabel: Record<DubReadiness, string> = {
+    off: "Dubbing is off on this backend. Original lessons remain available.",
+    used: "The local dubbing allowance is spent. Check the existing job and charges before any new attempt.",
+    invalid:
+      "Storage configuration is invalid. Ask the operator to verify the exact host before submitting.",
+    "sarvam-only": "Only signed Sarvam links are enabled. External storage links will be blocked.",
+    pinned: "One additional storage host is configured. Provider access is unverified.",
+  };
   const [target, setTarget] = useState<"hi" | "ta">("hi");
   const [consent, confirm] = useState<Connection | null>(null);
   const [output, setOutput] = useState<string>("");
+  const original = useRef<HTMLAudioElement>(null);
+  const dubbed = useRef<HTMLAudioElement>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [failed, fail] = useState(false);
   const title = names[lesson];
   const tutorial = tutorials[lesson];
   const [captions, setCaptions] = useState("");
   useEffect(() => {
-    if (!output) return;
     const cue = `WEBVTT\n\n00:00:00.000 --> 00:00:30.000\n${tutorial.script}\n`;
     const url = URL.createObjectURL(new Blob([cue], { type: "text/vtt" }));
     setCaptions(url);
     return () => URL.revokeObjectURL(url);
-  }, [output, tutorial]);
+  }, [tutorial]);
   useEffect(
     () => () => {
       if (output) URL.revokeObjectURL(output);
@@ -71,6 +85,18 @@ export function Academy({
           <Headphones size={16} aria-hidden="true" /> {title} · English source · under 8 seconds
         </p>
         <blockquote>{tutorial.script}</blockquote>
+        <audio
+          controls
+          preload="none"
+          ref={original}
+          onPlay={() => dubbed.current?.pause()}
+          aria-label="Original English narration"
+          src={`/api/academy/source/${lesson}`}
+          onError={() => setUnavailable(true)}
+        >
+          <track kind="captions" srcLang="en" label="English" src={captions || undefined} />
+        </audio>
+        {unavailable && <p role="alert">Original narration unavailable. Read the script above.</p>}
         <label>
           Dub language
           <select
@@ -88,7 +114,8 @@ export function Academy({
           <p>
             Sarvam receives this synthetic tutorial for one preset voice dub. Cloning off. Estimated
             up to ₹5.34 at ₹40/min before taxes. Check API access, rights, retention and balance
-            separately from Studio credits.
+            separately from Studio credits. One attempt per backend process. Leaving stops local
+            checks only.
           </p>
         ) : (
           <p>
@@ -96,7 +123,8 @@ export function Academy({
             service or dubbing runs.
           </p>
         )}
-        {!output && (
+        {mode === "live" && <p className="week-muted">{readinessLabel[readiness]}</p>}
+        {allowed && !output && (
           <>
             <label>
               <input
@@ -130,7 +158,14 @@ export function Academy({
       {output && (
         <>
           <b>{mode === "mock" ? "English demo · sample caption below" : "Dubbed audio"}</b>
-          <audio controls aria-label={title} src={output} onError={() => fail(true)}>
+          <audio
+            controls
+            ref={dubbed}
+            onPlay={() => original.current?.pause()}
+            aria-label={title}
+            src={output}
+            onError={() => fail(true)}
+          >
             <track
               kind="captions"
               srcLang="en"
@@ -138,7 +173,12 @@ export function Academy({
               src={captions || undefined}
             />
           </audio>
-          {failed && <p role="alert">Playback unavailable. Download the WAV to check it.</p>}
+          {failed && (
+            <p role="alert">
+              Browser playback failed. Download the existing WAV to check it without submitting
+              another job.
+            </p>
+          )}
           {mode === "mock" && <p lang={target}>{tutorial[target]}</p>}
           <a href={output} download={lesson + (mode === "mock" ? "-english-demo.wav" : "-dub.wav")}>
             Download WAV

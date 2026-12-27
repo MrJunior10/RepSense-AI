@@ -264,7 +264,7 @@ export function SmartImport({
               disabled={!next}
               onChange={(e) => confirm(e.target.checked ? plan : null)}
             />{" "}
-            I verified the rows and want to replace My week.
+            I verified the rows and want to replace my weekly plan.
           </label>
           <button
             type="button"

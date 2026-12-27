@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Academy } from "./Academy";
 import { initial, sheetPlan } from "./journal";
 import { readRows, SmartImport } from "./SmartImport";
+import { dubFailure } from "./useJob";
 
 const rows = ["squat", "press", "heel", "roll"].map((exercise, i) => ({
   printed: exercise,
@@ -102,8 +103,72 @@ test("academy requires consent, scopes audio and releases its temporary URL", as
   fireEvent.click(generate);
   await screen.findByText("Download WAV");
   expect(fetch.mock.calls[0]?.[1].body).toBe(JSON.stringify({ lesson: "heel", target: "ta-IN" }));
-  expect(document.querySelector("audio")?.getAttribute("src")).toBe("blob:lesson");
+  expect(document.querySelector("audio[src^=blob]")?.getAttribute("src")).toBe("blob:lesson");
   expect(fetch.mock.calls.some(([, opts]) => opts.method === "DELETE")).toBe(true);
+  const player = screen.getByLabelText("Heel raise");
+  const source = screen.getByLabelText("Original English narration") as HTMLAudioElement;
+  const pause = vi.spyOn(source, "pause").mockImplementation(() => {});
+  fireEvent.play(player);
+  expect(pause).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.error(player);
+  expect(screen.getByRole("alert").textContent).toContain("Browser playback failed");
+  expect(fetch.mock.calls.filter(([, opts]) => opts.method === "POST")).toHaveLength(1);
   fireEvent.click(screen.getByText("Discard audio"));
   await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:lesson"));
+});
+
+test("Academy renders only approved diagnostics, never signed URLs or response fields", async () => {
+  const diagnostic = {
+    stage: "upload",
+    code: "storage_http",
+    http: 403,
+    message: "private",
+    url: "https://host.invalid?sig=private",
+  };
+  expect(dubFailure({ ...diagnostic, stage: "private" })).not.toContain("private");
+  expect(dubFailure({ ...diagnostic, code: "constructor" })).not.toContain("private");
+  expect(dubFailure({ ...diagnostic, http: "private" })).not.toContain("private");
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ state: "queued" }, { status: 202 }))
+    .mockResolvedValueOnce(
+      Response.json({ mode: "mock", kind: "dub", state: "failed", diagnostic }),
+    )
+    .mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetch);
+  render(<Academy mode="mock" lesson="press" />);
+  fireEvent.click(screen.getByLabelText(/local lesson demo/));
+  fireEvent.click(screen.getByText("Generate sample"));
+  await screen.findByText(/Upload recording · storage_http · HTTP 403/);
+  expect(document.body.textContent).not.toContain("private");
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+    "/api/academy/dub",
+    "/api/jobs/status",
+    "/api/jobs",
+  ]);
+  expect((screen.getByText("Generate sample") as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("deleted dubbing jobs have a fixed terminal diagnostic", () => {
+  const message = dubFailure({ stage: "progress", code: "job_deleted", message: "private" });
+  expect(message).toContain("Check progress · job_deleted");
+  expect(message).toContain("No automatic retry");
+  expect(message).not.toContain("private");
+});
+
+test("live dubbing requires local readiness and explicit permission", () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const ui = render(<Academy mode="live" readiness="invalid" />);
+  expect(screen.queryByText("Generate dub")).toBeNull();
+  ui.rerender(<Academy mode="live" readiness="sarvam-only" />);
+  expect(screen.getByText(/External storage links/)).toBeTruthy();
+  const generate = screen.getByRole("button", { name: "Generate dub" }) as HTMLButtonElement;
+  expect(generate.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText(/one paid dub/));
+  expect(generate.disabled).toBe(false);
+  fireEvent.change(screen.getByLabelText("Dub language"), { target: { value: "ta" } });
+  expect(generate.disabled).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
 });

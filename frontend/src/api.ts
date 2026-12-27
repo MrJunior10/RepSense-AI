@@ -16,9 +16,16 @@ export type Language = keyof typeof languages;
 export type Mode = "mock" | "live";
 export type Connection = Mode | "checking" | "offline";
 
+export type DubReadiness = "off" | "sarvam-only" | "pinned" | "invalid" | "used";
+export type Features = {
+  review: boolean;
+  companion: boolean;
+  companionNotice: string;
+  dubbing: DubReadiness;
+};
 export async function checkHealth(
   signal: AbortSignal,
-  features?: (config: { review: boolean; companion: boolean }) => void,
+  features?: (config: Features) => void,
 ): Promise<Mode> {
   const response = await fetch("/api/health", {
     cache: "no-store",
@@ -27,11 +34,24 @@ export async function checkHealth(
   if (response.ok) {
     const data = await response.json();
     if (data?.status === "ok" && (data.mode === "mock" || data.mode === "live")) {
-      if (!signal.aborted && data.mode === "live")
+      if (!signal.aborted && data.mode === "live") {
+        const agent = response.headers?.get("X-RepSense-Companion");
+        const dub = response.headers?.get("X-RepSense-Dubbing");
         features?.({
           review: response.headers?.get("X-RepSense-Review") === "on",
-          companion: response.headers?.get("X-RepSense-Companion") === "on",
+          companion: agent === "on",
+          companionNotice:
+            agent === "check-voice"
+              ? "Enable backend voice before using the companion."
+              : agent === "check-settings"
+                ? "Check organization, workspace, agent ID, committed version and the approved WSS hostname. Confirm the fitness policy for this version."
+                : "",
+          dubbing:
+            dub === "sarvam-only" || dub === "pinned" || dub === "invalid" || dub === "used"
+              ? dub
+              : "off",
         });
+      }
       return data.mode;
     }
   }
@@ -49,8 +69,31 @@ const errors: Record<number, string> = {
   504: "Sarvam took too long to reply. Check usage before trying again.",
 };
 
-export function askCoach(question: string, language: Language, mode: Mode) {
-  return send({ question }, language, mode);
+export type Exchange = { question: string; answer: string };
+export function recentContext(
+  thread: readonly Exchange[],
+  question: string,
+  language: Language,
+  mode: Mode,
+) {
+  const history: Exchange[] = [];
+  const encoder = new TextEncoder();
+  for (const turn of thread.slice(-4).reverse()) {
+    const pair = { question: turn.question, answer: turn.answer };
+    const body = JSON.stringify({ question, history: [pair, ...history], language, mode });
+    if (encoder.encode(body).length > 8192) break;
+    history.unshift(pair);
+  }
+  return history;
+}
+export function askCoach(
+  question: string,
+  language: Language,
+  mode: Mode,
+  history: Exchange[] = [],
+  signal?: AbortSignal,
+) {
+  return send(history.length ? { question, history } : { question }, language, mode, signal);
 }
 
 export function coachWorkout(
@@ -67,15 +110,15 @@ export function coachWorkout(
       : exercise === "alternating_side_lunge"
         ? { exercise, ...totals, mean_hip_shift_pct: summary.mean_hip_shift_pct }
         : { exercise, ...totals, mean_elbow_bend_deg: summary.mean_elbow_bend_deg };
-  return send({ workout }, language, mode, signal);
+  return send({ workout }, language, mode, signal).then((result) => result.answer);
 }
 
 async function send(
-  context: { question: string } | { workout: WorkoutSummary },
+  context: { question: string; history?: Exchange[] } | { workout: WorkoutSummary },
   language: Language,
   mode: Mode,
   signal?: AbortSignal,
-): Promise<string> {
+): Promise<{ answer: string; local?: boolean }> {
   const response = await fetch("/api/coach", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -102,9 +145,14 @@ async function send(
     data?.mode !== mode ||
     data.language !== language ||
     typeof data.answer !== "string" ||
-    !data.answer.trim()
+    !data.answer.trim() ||
+    Array.from(data.answer).length > 4000 ||
+    !/[\p{L}\p{N}]/u.test(data.answer) ||
+    /[\p{C}\p{Z}]/u.test(data.answer.replace(/[ \n\r\t\u200c\u200d]/g, ""))
   ) {
     throw new CoachingError("Unexpected reply. Reload the page to check the coach mode.");
   }
-  return data.answer;
+  return response.headers?.get("X-RepSense-Guidance") === "local"
+    ? { answer: data.answer, local: true }
+    : { answer: data.answer };
 }

@@ -1,5 +1,9 @@
 # RepSense AI roadmap
 
+[Phase 9.2](PHASE_9_2.md) adds bounded automatic discussion and fitness safeguards. The owner verified [Phase 9.1](PHASE_9_1.md) conversational coaching. Automatic speech, dubbing, managed integration acceptance, vision and public hosting safeguards remain open.
+
+Phase 9 delivers the ten-destination local workspace, mock audio fixes and isolated weekly connector. See [offline evidence and acceptance gates](PHASE_9.md). Provider approvals, account configuration and deployment remain separate decisions.
+
 Phase 8 adds a Gemma reviewer, a gated Voice Agents relay and a private weekly summary for manual Cowork use. See [acceptance and remaining gates](PHASE_8.md). Production recognition stays at Phase 4.1. The Cowork connection and organizer eligibility remain open.
 
 ## 1. Multilingual text coaching

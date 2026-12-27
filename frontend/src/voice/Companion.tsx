@@ -7,8 +7,10 @@ export function Companion({
   mode,
   onActive,
   enabled = false,
+  setupNotice,
 }: {
   enabled?: boolean;
+  setupNotice?: string;
   mode: Connection;
   onActive: (on: boolean) => void;
 }) {
@@ -68,6 +70,7 @@ export function Companion({
   }
   return (
     <details
+      open
       className="panel job-panel week-review"
       onToggle={(e) => {
         if (!e.currentTarget.open) {
@@ -87,7 +90,8 @@ export function Companion({
         {mock
           ? "Mock rehearsal only. No microphone, Sarvam connection or generated speech."
           : mode === "live" && !enabled
-            ? "Managed voice is disabled. Agent access and backend setup are required."
+            ? setupNotice ||
+              "Managed voice is disabled. Agent access and backend setup are required."
             : mode === "live"
               ? "Live · Continuous microphone audio goes through RepSense to Sarvam Voice Agents. Sarvam may retain audio and transcripts. A call uses credits (about ₹3.50 per minute, rounded up). Requires separate backend activation."
               : "Backend unavailable."}

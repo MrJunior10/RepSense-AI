@@ -10,13 +10,14 @@ from fastapi.responses import JSONResponse
 from pydantic import SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .coach_policy import blocked, fallback, prepare
 from .companion import Samvaad, Settings, register_companion
 from .diagnostics import Diagnostic
 from .feature_client import FeatureClient
 from .feature_routes import register_features
 from .jobs import Gateway, Jobs, register_jobs
 from .mock import MockCoach
-from .models import Coach, CoachingRequest, CoachResponse, Health
+from .models import Coach, CoachingRequest, CoachRequest, CoachResponse, Health
 from .planning import Planner, SamplePlanner, SarvamPlanner, register_planning
 from .review import Gemma, register_review
 from .sarvam import ProviderError, SarvamCoach
@@ -136,16 +137,25 @@ def create_app(
     async def health(response: Response) -> Health:
         if provider.mode == "live":
             response.headers["X-RepSense-Review"] = "on" if gemma else "off"
-            response.headers["X-RepSense-Companion"] = "on" if companion else "off"
+            response.headers["X-RepSense-Companion"] = companion_status
+            response.headers["X-RepSense-Dubbing"] = jobs.dub_readiness()
         return Health(mode=provider.mode)
 
     @api.post("/api/coach")
-    async def coach_answer(body: CoachingRequest) -> CoachResponse:
+    async def coach_answer(body: CoachingRequest, response: Response) -> CoachResponse:
         if body.mode != provider.mode:
             raise HTTPException(409, "Provider mode changed. Reload before submitting.")
         limit.acquire()
+        if isinstance(body, CoachRequest):
+            body, local = prepare(body)
+            if local:
+                response.headers["X-RepSense-Guidance"] = "local"
+                return CoachResponse(answer=local, language=body.language, mode=provider.mode)
         try:
             answer = await provider.answer(body)
+            if isinstance(body, CoachRequest) and (reason := blocked(answer)):
+                response.headers["X-RepSense-Guidance"] = "local"
+                answer = fallback(reason, body.language)
         except ProviderError as exc:
             # Only the one-shot, in-process smoke check supplies this observer.
             if on_provider_error is not None:
@@ -202,5 +212,13 @@ def create_app(
         settings = Settings.configured()
         if settings:
             companion = Samvaad(settings, _live_key())
+    companion_status = "on" if companion else "off"
+    if (
+        provider.mode == "live"
+        and coach is None
+        and companion is None
+        and os.getenv("REPSENSE_COMPANION") == "on"
+    ):
+        companion_status = "check-voice" if speech is None else "check-settings"
     register_companion(api, companion if provider.mode == "live" else None, RateLimit(3))
     return api

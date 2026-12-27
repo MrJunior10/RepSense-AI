@@ -20,7 +20,7 @@ type Store = ReturnType<typeof useJournal>;
 type Props = {
   store: Store;
   connection: Connection;
-  coach?: boolean;
+  browse?: boolean;
   disabled?: boolean;
   openLesson?: (lesson: Lesson) => void;
 };
@@ -57,14 +57,14 @@ function compatible(plan: Plan, target: Move | undefined, m: Move) {
   );
 }
 export function PlanTools(props: Props) {
-  const [tool, open] = useState<"find" | "adapt" | null>(null);
+  const [tool, open] = useState<"find" | "adapt" | null>(props.browse ? "find" : null);
   const { plan } = props.store.data;
   const [notice, notify] = useState("");
   return (
     <section className="panel plan-tools" aria-label="Workout tools">
       <div className="tool-options">
         {(["find", "adapt"] as const).map((k) =>
-          props.coach && k === "adapt" ? null : (
+          (props.browse ? k === "adapt" : k === "find") ? null : (
             <button
               key={k}
               disabled={props.disabled}
@@ -99,7 +99,7 @@ export function PlanTools(props: Props) {
           ])}
           confirmed={() => {
             open(null);
-            notify("Change applied to My week.");
+            notify("Change applied to Workout Planner.");
           }}
           {...props}
           find={tool === "find"}
@@ -128,6 +128,20 @@ function Tool({
   useEffect(() => () => pending.current?.abort(), []);
   const live = connection === "live";
   const connected = live || connection === "mock";
+  const [filters, filter] = useState({ equipment: "", level: "", muscles: "" });
+  const all = Object.keys(library).filter(isMove);
+  const visible = (
+    results ?? (find ? all.filter((m) => !target || compatible(plan, target, m)) : [])
+  ).filter(
+    (m) =>
+      (!filters.level || library[m].level === filters.level) &&
+      (!filters.equipment || library[m].equipment === filters.equipment) &&
+      (!filters.muscles || library[m].muscles === filters.muscles),
+  );
+  const proposed = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (preview) proposed.current?.focus();
+  }, [preview]);
   function reset() {
     show(null);
     review(null);
@@ -146,7 +160,7 @@ function Tool({
     const updated: Plan["moves"] = [...moves];
     updated[moves.indexOf(from)] = next;
     review({
-      message: `Replace ${names[from]} with ${names[next]} across My week? This clears today's temporary adjustments. Past logs stay unchanged.${plan.sheet ? " This restores default scheduling, sets and reps and removes sheet cues." : ""}`,
+      message: `Replace ${names[from]} with ${names[next]} across Workout Planner? This clears today's temporary adjustments. Past logs stay unchanged.${plan.sheet ? " This restores default scheduling, sets and reps and removes sheet cues." : ""}`,
       apply: () => change({ ...plan, moves: updated, source: "local" }),
     });
   }
@@ -221,7 +235,7 @@ function Tool({
         }
         if (prefs.equipment === "none") return say("Your plan already uses no equipment.");
         review({
-          message: `Switch My week to no equipment and clear today's adjustments? Your weekly movements will be ${updated.map((m) => names[m]).join(", ")}.${plan.sheet ? " This restores default scheduling, sets and reps and removes sheet cues." : ""}`,
+          message: `Switch Workout Planner to no equipment and clear today's adjustments? Your weekly movements will be ${updated.map((m) => names[m]).join(", ")}.${plan.sheet ? " This restores default scheduling, sets and reps and removes sheet cues." : ""}`,
           apply: () =>
             change({
               ...plan,
@@ -338,7 +352,7 @@ function Tool({
                 }}
               >
                 {find ? (
-                  <option value="">All eligible exercises</option>
+                  <option value="">All eligible search results</option>
                 ) : (
                   <option value="">Replace {names[moves[0]]}</option>
                 )}
@@ -367,7 +381,7 @@ function Tool({
                 : "Mock adaptation · English rules only."
             : "Start the local backend to use this tool."}{" "}
           {find
-            ? `Filtered for ${prefs.level} level and ${prefs.equipment === "none" ? "no equipment" : "light dumbbells"}.`
+            ? `Search and swaps limited to ${prefs.level} level and ${prefs.equipment === "none" ? "no equipment" : "light dumbbells"}.`
             : "Leave out health details. No automatic changes."}
         </p>
       </form>
@@ -381,43 +395,116 @@ function Tool({
           ? "No suitable alternatives. Try another scope or edit your equipment."
           : status}
       </p>
-      {results?.map((m) => (
-        <article key={m}>
-          <strong>{names[m]}</strong>
-          <p className="week-muted">
-            {library[m].muscles} · {library[m].category} ·{" "}
-            {library[m].equipment === "none" ? "No equipment" : "Dumbbells"}
-          </p>
-          <p>{catalog[m]}</p>
-          {lessonFor(m) &&
-            (openLesson ? (
-              <button type="button" className="lesson-link" onClick={() => openLesson(m)}>
-                Learn {names[m]} in Academy
-              </button>
-            ) : (
-              <details>
-                <summary>Exercise Academy · {names[m]}</summary>
-                <Academy mode={connection} lesson={m} />
-              </details>
+      {find && (
+        <>
+          <h2>
+            {results ? "Search results" : target ? "Compatible alternatives" : "Browse the catalog"}
+          </h2>
+          <div className="filters">
+            {(["equipment", "muscles", "level"] as const).map((k) => (
+              <label key={k}>
+                {
+                  {
+                    equipment: "Equipment filter",
+                    muscles: "Muscle group",
+                    level: "Experience level",
+                  }[k]
+                }
+                <select
+                  value={filters[k]}
+                  onChange={(e) => {
+                    review(null);
+                    filter({ ...filters, [k]: e.target.value });
+                  }}
+                >
+                  <option value="">All</option>
+                  {Array.from(new Set(all.map((id) => library[id][k])))
+                    .sort()
+                    .map((v) => (
+                      <option value={v} key={v}>
+                        {v === "none" ? "No equipment" : v.charAt(0).toUpperCase() + v.slice(1)}
+                      </option>
+                    ))}
+                </select>
+              </label>
             ))}
-          <div className="tool-chips">
-            {moves.includes(m) ? (
-              <small>In My week</small>
-            ) : (
-              moves
-                .filter((from) => (!target || target === from) && compatible(plan, from, m))
-                .map((from) => (
-                  <button key={from} type="button" onClick={() => replacement(from, m)}>
-                    <ArrowLeftRight size={14} />
-                    Replace {names[from]} with {names[m]}
-                  </button>
-                ))
-            )}
+            <button
+              type="button"
+              className="help"
+              onClick={() => {
+                reset();
+                set("");
+                select(undefined);
+                filter({ equipment: "", level: "", muscles: "" });
+              }}
+            >
+              Reset library
+            </button>
           </div>
-        </article>
-      ))}
+          {visible.length === 0 && <p>No matches for these filters.</p>}
+        </>
+      )}
+      <div className={find ? "catalog" : undefined}>
+        {visible.map((m) => (
+          <article key={m}>
+            <strong>{names[m]}</strong>
+            <p className="week-muted">
+              {library[m].muscles} · {library[m].category} ·{" "}
+              {library[m].equipment === "none" ? "No equipment" : "Dumbbells"}
+            </p>
+            <p>{catalog[m]}</p>
+            <small>
+              {library[m].level} ·{" "}
+              {eligible(m, prefs) ? "Fits preferences" : "Outside plan preferences"}
+            </small>
+            {find && moves.includes(m) && (
+              <button
+                className="lesson-link"
+                type="button"
+                onClick={() => {
+                  reset();
+                  select(m);
+                  filter({ equipment: "", level: "", muscles: "" });
+                }}
+              >
+                Alternatives for {names[m]}
+              </button>
+            )}
+            {lessonFor(m) &&
+              (openLesson ? (
+                <button type="button" className="lesson-link" onClick={() => openLesson(m)}>
+                  Learn {names[m]} in Academy
+                </button>
+              ) : (
+                <details>
+                  <summary>Exercise Academy · {names[m]}</summary>
+                  <Academy mode={connection} lesson={m} />
+                </details>
+              ))}
+            <div className="tool-chips">
+              {moves.includes(m) ? (
+                <small>In Workout Planner</small>
+              ) : (
+                moves
+                  .filter((from) => (!target || target === from) && compatible(plan, from, m))
+                  .map((from) => (
+                    <button key={from} type="button" onClick={() => replacement(from, m)}>
+                      <ArrowLeftRight size={14} />
+                      Replace {names[from]} with {names[m]}
+                    </button>
+                  ))
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
       {preview && (
-        <fieldset className="tool-preview" aria-label="Proposed change">
+        <fieldset
+          tabIndex={-1}
+          ref={proposed}
+          className="tool-preview"
+          aria-label="Proposed change"
+        >
           <p>{preview.message}</p>
           <div className="week-actions">
             <button

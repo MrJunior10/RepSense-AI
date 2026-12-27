@@ -9,6 +9,7 @@ const example = () => screen.getByRole("button", { name: /squat form/ });
 
 afterEach(() => {
   cleanup();
+  history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 
@@ -33,7 +34,7 @@ async function start(mode: "mock" | "live" = "mock", openCoach = true) {
 test("prompts are editable and only explicit submissions send a question", async () => {
   const request = await start();
   expect(screen.getByLabelText("Reply language").querySelectorAll("option")).toHaveLength(11);
-  expect(screen.getByLabelText("Starting language").querySelectorAll("option")).toHaveLength(2);
+  expect(screen.queryByLabelText("Starting language")).toBeNull();
   fireEvent.click(example());
   expect(question().value).toContain("squat form");
   fireEvent.change(question(), { target: { value: "  Squats at home?  " } });
@@ -97,7 +98,7 @@ test("live speech is identified before recording and hidden on mismatched mode",
   fireEvent.click(screen.getByRole("button", { name: "AI Coach" }));
   await screen.findByText("Record question");
   expect(screen.getByText(/Only Send clip/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Home" }));
+  fireEvent.click(screen.getByRole("button", { name: "Overview" }));
   request.mockResolvedValueOnce(Response.json({ enabled: true, mode: "mock", settings }));
   fireEvent.click(screen.getByRole("button", { name: "AI Coach" }));
   await screen.findByText(/Voice and coaching modes differ/);
@@ -186,7 +187,7 @@ test("Home routes directly into an exercise without a duplicate question editor 
   expect(screen.getByRole("button", { name: "Live Training" }).getAttribute("aria-current")).toBe(
     "page",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Home" }));
+  fireEvent.click(screen.getByRole("button", { name: "Overview" }));
   expect(screen.queryByText("Start camera")).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
 });
@@ -233,4 +234,150 @@ test("voice connection failure preserves typing and blocks unavailable controls"
   expect(screen.queryByText(/private failure/)).toBeNull();
   expect(submit().hasAttribute("disabled")).toBe(false);
   expect(screen.queryByText("Try sample transcript")).toBeNull();
+});
+
+test("follow-ups keep language, turns, failed drafts and allow a fresh conversation", async () => {
+  const req = await start("live");
+  const ask = (value: string) => fireEvent.change(question(), { target: { value } });
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const respond = (answer: string) =>
+    req.mockResolvedValueOnce(Response.json({ mode: "live", language: "bn", answer }));
+  fireEvent.change(screen.getByLabelText("Reply language"), { target: { value: "bn" } });
+  const first = "বাড়িতে পেশি শক্তিশালী করার জন্য কী কী ব্যায়াম করতে পারি?";
+  const reply = "আপনার কাছে কি ডাম্বেল আছে?";
+  const next = "আমার কাছে কোনো ডাম্বেল নেই।";
+  ask(first);
+  respond(reply);
+  fireEvent.click(submit());
+  await screen.findByText(reply);
+  ask(next);
+  click("Overview");
+  req.mockResolvedValueOnce(Response.json({ mode: "live", enabled: false }));
+  click("AI Coach");
+  await screen.findByText(/voice is off|speech is off/i);
+  expect(question().value).toBe(next);
+  req.mockResolvedValueOnce(new Response("private failure", { status: 502 }));
+  click("Send reply");
+  await screen.findByRole("alert");
+  expect(question().value).toBe(next);
+  expect(screen.getByText(reply)).toBeTruthy();
+  const payload = JSON.parse(req.mock.calls.at(-1)?.[1].body);
+  expect(payload).toEqual({
+    mode: "live",
+    language: "bn",
+    question: next,
+    history: [{ question: first, answer: reply }],
+  });
+  respond("নিজের শরীরের ওজন ব্যবহার করে শুরু করতে পারেন।");
+  click("Send reply");
+  await screen.findByText(next);
+  expect(question().value).toBe("");
+  expect(screen.getByText(reply).lang).toBe("bn");
+  expect(localStorage.length).toBe(0);
+  ask("New draft");
+  click("New conversation");
+  expect(screen.queryByText(first)).toBeNull();
+  expect(question().value).toBe("New draft");
+  click("Clear conversation");
+  expect(question().value).toBe("");
+});
+test("clear aborts an in-flight submission and refuses late results", async () => {
+  const req = await start("live");
+  const pending = Promise.withResolvers<Response>();
+  req.mockReturnValueOnce(pending.promise);
+  fireEvent.click(example());
+  fireEvent.click(submit());
+  fireEvent.submit(question().closest("form") as HTMLFormElement);
+  expect(req).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByRole("button", { name: "Clear conversation" }));
+  expect(req.mock.calls[2]?.[1].signal.aborted).toBe(true);
+  fireEvent.click(example());
+  req.mockResolvedValueOnce(
+    Response.json({ mode: "live", language: "en", answer: "Fresh answer" }),
+  );
+  fireEvent.click(submit());
+  await screen.findByText("Fresh answer");
+  pending.resolve(Response.json({ mode: "live", language: "en", answer: "Late answer" }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.queryByText("Late answer")).toBeNull();
+  expect(screen.getByText("Fresh answer")).toBeTruthy();
+});
+test("context is bounded by complete pairs and serialized UTF-8 bytes", async () => {
+  const { recentContext } = await import("./api");
+  const turns = Array.from({ length: 12 }, (_, i) => ({
+    question: `Question ${i}`,
+    answer: "Short",
+  }));
+  expect(recentContext(turns, "Next", "en", "live")).toEqual(turns.slice(-4));
+  const question = "অ".repeat(500);
+  const history = recentContext(
+    turns.map((t) => ({ ...t, answer: "অ".repeat(1000) })),
+    question,
+    "bn",
+    "live",
+  );
+  expect(history).toHaveLength(2);
+  expect(
+    new TextEncoder().encode(JSON.stringify({ question, history, language: "bn", mode: "live" }))
+      .length,
+  ).toBeLessThanOrEqual(8192);
+});
+test("subsequent voice drafts are editable and every reply has playback", async () => {
+  const req = await start("mock", false);
+  req.mockResolvedValueOnce(
+    Response.json({
+      mode: "mock",
+      enabled: true,
+      settings: { model: "mock", speaker: "test-tone" },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "AI Coach" }));
+  await screen.findByText("Try sample transcript");
+  fireEvent.click(example());
+  req.mockResolvedValueOnce(
+    Response.json({ mode: "mock", language: "en", answer: "First sample" }),
+  );
+  fireEvent.click(submit());
+  await screen.findByText("First sample");
+  req.mockResolvedValueOnce(
+    Response.json({ mode: "mock", language: "en", transcript: "Twenty minutes" }),
+  );
+  fireEvent.click(screen.getByText("Try sample transcript"));
+  await screen.findByDisplayValue("Twenty minutes");
+  expect(req).toHaveBeenCalledTimes(4);
+  fireEvent.change(question(), { target: { value: "Make it 20 minutes." } });
+  req.mockResolvedValueOnce(
+    Response.json({ mode: "mock", language: "en", answer: "Second sample" }),
+  );
+  fireEvent.click(screen.getByText("Send reply"));
+  await screen.findByText("Second sample");
+  expect(screen.getAllByText("Play mock tone")).toHaveLength(2);
+  expect(JSON.parse(req.mock.calls.at(-1)?.[1].body).question).toBe("Make it 20 minutes.");
+});
+
+test("live follow-ups retain only twelve pairs locally and send four without crossing the new-chat boundary", async () => {
+  const req = await start("live");
+  for (let i = 1; i <= 13; i++) {
+    const answer = `Response ${i}`;
+    req.mockResolvedValueOnce(Response.json({ mode: "live", language: "en", answer }));
+    fireEvent.change(question(), { target: { value: `Prompt ${i}` } });
+    fireEvent.submit(question().closest("form") as HTMLFormElement);
+    await screen.findByText(answer);
+  }
+  expect(screen.getByRole("log").querySelectorAll("article")).toHaveLength(12);
+  expect(screen.queryByText("Response 1")).toBeNull();
+  const payload = JSON.parse(req.mock.calls.at(-1)?.[1].body);
+  expect(payload.history.map((pair: { question: string }) => pair.question)).toEqual([
+    "Prompt 9",
+    "Prompt 10",
+    "Prompt 11",
+    "Prompt 12",
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+  req.mockResolvedValueOnce(Response.json({ mode: "live", language: "en", answer: "A new topic" }));
+  fireEvent.click(example());
+  fireEvent.click(submit());
+  await screen.findByText("A new topic");
+  expect(JSON.parse(req.mock.calls.at(-1)?.[1].body)).not.toHaveProperty("history");
+  expect(sessionStorage.length).toBe(0);
 });

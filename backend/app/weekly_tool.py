@@ -53,7 +53,7 @@ class WeeklyGrant:
         ):
             raise PermissionError
         self.subject = subject
-        self.snapshot: Weekly | None = snapshot
+        self.snapshot: Weekly | None = Weekly.model_validate(snapshot.model_dump(by_alias=True))
         self.until = time.monotonic() + 60
         self.expiry = asyncio.get_running_loop().call_later(60, self.discard)
 

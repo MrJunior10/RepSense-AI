@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Connection, type Language, languages } from "../api";
-import { Academy, type Lesson, lessonFor } from "./Academy";
+import { type Lesson, lessonFor } from "./Academy";
 import catalog from "./catalog.json";
 import {
   day,
@@ -33,6 +33,7 @@ import {
   type useJournal,
 } from "./journal";
 import { PlanTools } from "./PlanTools";
+import type { useNotes } from "./Reflections";
 import { Review, reviewPayload, sessionPair, WeeklyExport } from "./Review";
 import { SmartImport } from "./SmartImport";
 import "./planner.css";
@@ -117,9 +118,21 @@ export function Planner({
   store,
   connection,
   openJournal,
+  view,
+  notes,
+  languagePreference,
+  prefer,
+  companionEnabled,
+  openLesson,
   reviewEnabled = false,
   entries,
 }: {
+  view: "Workout Planner" | "Settings & Privacy" | "Progress & Insights";
+  notes: ReturnType<typeof useNotes>;
+  languagePreference: Language;
+  prefer: (language: Language) => void;
+  companionEnabled: boolean;
+  openLesson: (id: Lesson) => void;
   reviewEnabled?: boolean;
   store: Store;
   connection: Connection;
@@ -132,23 +145,22 @@ export function Planner({
   } = store;
   const { prefs, moves } = plan;
   const [draft, setDraft] = useState(prefs);
-  const [lesson, selectLesson] = useState<Lesson>("heel");
-  const academy = useRef<HTMLDetailsElement>(null);
-  function openLesson(id: Lesson) {
-    selectLesson(id);
-    if (academy.current) {
-      academy.current.open = true;
-      academy.current.querySelector("summary")?.focus();
-      academy.current.scrollIntoView?.({ block: "nearest" });
-    }
-  }
+  const {
+    language,
+    setLanguage,
+    translation,
+    setTranslation,
+    chosen,
+    choose,
+    minutes,
+    setMinutes,
+  } = store;
+  const planning = view === "Workout Planner";
+  const progress = view === "Progress & Insights";
   const [today, setToday] = useState(() => day());
-  const [language, setLanguage] = useState<Language>("hi");
-  const [translation, setTranslation] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<"plan" | "translation" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [minutes, setMinutes] = useState("");
   const [confirm, setConfirm] = useState("");
   const controller = useRef<AbortController | null>(null);
   const [editing, setEditing] = useState(false);
@@ -162,7 +174,6 @@ export function Planner({
       : [0, 2, 4];
   const week = log.filter((e) => e.date >= start && e.date <= today);
   const next = days.findIndex((_, i) => !week.some((e) => e.slot === i));
-  const [chosen, choose] = useState<number | null>(null);
   const slot = chosen !== null && chosen < days.length ? chosen : Math.max(0, next);
   const done = week.find((e) => e.slot === slot);
   const daily = store.daily?.date === today ? store.daily : null;
@@ -189,13 +200,14 @@ export function Planner({
       setNotice("");
     }, 30000);
     return () => clearInterval(timer);
-  }, [today]);
+  }, [today, choose, setMinutes]);
   useEffect(() => {
     setDraft(plan.prefs);
-    setTranslation(null);
-    choose(null);
-    setMinutes("");
     setBusy(null);
+    if (dialog.current?.open) {
+      dialog.current.close();
+      setConfirm("");
+    }
     return () => controller.current?.abort();
   }, [plan]);
   function ask(value: string) {
@@ -205,7 +217,12 @@ export function Planner({
   }
   function confirmed() {
     dialog.current?.close();
-    if (confirm === "clear" || confirm === "forget") {
+    if (confirm === "local") apply(localPlan(draft));
+    else if (confirm === "recommend") void send("plan");
+    else if (confirm === "notes" || confirm === "unsave") {
+      const clear = confirm === "notes";
+      if (notes.commit(clear ? [] : notes.notes, false, true) && clear) notes.edit("");
+    } else if (confirm === "clear" || confirm === "forget") {
       store.erase(confirm === "clear");
       if (confirm === "clear") {
         setDraft(initial.plan.prefs);
@@ -290,26 +307,42 @@ export function Planner({
     <div className="wrap week" aria-busy={!!busy}>
       <div className="week-title">
         <div>
-          <p className="eyebrow flex items-center gap-3">Personal training</p>
+          <p className="eyebrow flex items-center gap-3">
+            {planning ? "Personal training" : progress ? "Manual activity" : "This device"}
+          </p>
           <h1>
-            My <span>week</span>
+            {planning ? (
+              <>
+                Workout <span>Planner</span>
+              </>
+            ) : progress ? (
+              <>
+                Progress &amp; <span>Insights</span>
+              </>
+            ) : (
+              <>
+                Settings &amp; <span>Privacy</span>
+              </>
+            )}
           </h1>
         </div>
-        <button
-          className="coach-link"
-          type="button"
-          disabled={!!busy}
-          aria-expanded={editing}
-          onClick={() => {
-            setEditing(!editing);
-            setDraft(prefs);
-            setError("");
-            setNotice("");
-          }}
-        >
-          <SlidersHorizontal size={17} />
-          {editing ? "Close preferences" : "Edit preferences"}
-        </button>
+        {planning && (
+          <button
+            className="coach-link"
+            type="button"
+            disabled={!!busy}
+            aria-expanded={editing}
+            onClick={() => {
+              setEditing(!editing);
+              setDraft(prefs);
+              setError("");
+              setNotice("");
+            }}
+          >
+            <SlidersHorizontal size={17} />
+            {editing ? "Close preferences" : "Edit preferences"}
+          </button>
+        )}
       </div>
       {editing && (
         <section className="panel week-edit">
@@ -327,14 +360,14 @@ export function Planner({
               {field("Workout days", "days", { 2: "Mon · Thu", 3: "Mon · Wed · Fri" })}
             </div>
             <div className="week-actions">
-              <button type="button" className="primary" onClick={() => apply(localPlan(draft))}>
+              <button type="button" className="primary" onClick={() => ask("local")}>
                 Apply locally <ArrowRight size={17} />
               </button>
               <button
                 type="button"
                 className="coach-link"
                 disabled={!connected}
-                onClick={() => send("plan")}
+                onClick={() => ask("recommend")}
               >
                 <Sparkles size={17} />
                 {busy === "plan"
@@ -366,323 +399,413 @@ export function Planner({
         </p>
       )}
       <div className="week-grid">
-        <div className="week-stack">
-          <section className="panel week-calendar">
-            <div className="week-row">
-              <h2>
-                <CalendarDays />
-                {fmt(start)} – {fmt(day(new Date(`${start}T12:00`), 6))}
-              </h2>
-              <b>
-                {week.length} / {prefs.days} done
-              </b>
-            </div>
-            <p className="week-muted">
-              {goals[prefs.goal]} · {levels[prefs.level]} · {gear[prefs.equipment]} · {duration} min
-              available
-            </p>
-            <div className="week-days">
-              {weekdays.map((label, i) => {
-                const index = days.indexOf(i);
-                const complete = week.some((e) => e.slot === index);
-                return index < 0 ? (
-                  <div key={label}>
-                    <span>{label}</span>Rest
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    aria-pressed={index === slot}
-                    key={label}
-                    onClick={() => {
-                      choose(index);
-                      setMinutes("");
-                      setNotice("");
-                    }}
-                  >
-                    <span>{label}</span>
-                    {complete ? (
-                      <>
-                        <Check size={18} />
-                        <span className="sr-only">Done</span>
-                      </>
-                    ) : (
-                      `0${index + 1}`
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="week-muted">
-              Select a workout to review or log it today. The schedule repeats weekly.
-            </p>
-          </section>
-          <Review
-            enabled={reviewEnabled}
-            key={JSON.stringify([connection, reviewPayload(plan, days)])}
-            plan={plan}
-            days={days}
-            mode={connection}
-            disabled={editing || !!busy}
-          />
-          <SmartImport
-            key={connection}
-            mode={connection}
-            plan={plan}
-            apply={apply}
-            disabled={editing || !!busy}
-            saved={store.saved}
-          />
-          <details className="panel job-panel" ref={academy}>
-            <summary>Exercise Academy · 3 audio lessons</summary>
-            <Academy
-              mode={connection}
-              lesson={lesson}
-              key={`${lesson}-${connection}`}
-              onLesson={selectLesson}
-            />
-          </details>
-          <PlanTools
-            store={store}
-            connection={connection}
-            openLesson={openLesson}
-            disabled={editing || !!busy}
-          />
-          {daily && (
-            <div className="tool-preview">
-              <div className="week-row">
-                <b>
-                  Today ·{" "}
-                  {daily.kind === "time"
-                    ? `${duration} minutes`
-                    : daily.kind === "rest"
-                      ? "Recovery day"
-                      : daily.kind === "upper"
-                        ? "Upper body"
-                        : "Gentle session"}
-                </b>
-                <button type="button" onClick={() => store.setDaily(null)}>
-                  Undo adjustment
-                </button>
-              </div>
-              <p className="week-muted">Tab only. Your weekly template stays the same.</p>
-            </div>
-          )}
-          {daily?.kind !== "rest" && (
-            <section className="panel week-session">
-              <div className="week-row">
-                <span className="week-kicker">
-                  Workout 0{slot + 1} · {weekdays[days[slot] ?? 0]}
-                </span>
-                <small>
-                  {plan.sheet
-                    ? daily
-                      ? "Adjusted · sheet paused"
-                      : "Reviewed sheet"
-                    : providers[plan.source]}
-                </small>
-              </div>
-              <h2>
-                {names[moves[pair[0]]]} + {names[moves[pair[1]]]}
-              </h2>
-              <p className="week-muted">Warm-up · {duration === 10 ? 2 : 3} min</p>
-              {cue(0, catalog.intro)}
-              <ol>
-                {pair.map((i) => {
-                  const m = moves[i];
-                  const row = daily ? undefined : plan.sheet?.[i];
-                  return (
-                    <li key={m}>
-                      <div className="week-row">
-                        <strong>{names[m]}</strong>
-                        <b>
-                          {row?.sets ?? sets} {(row?.sets ?? sets) === 1 ? "set" : "sets"} ×{" "}
-                          {row?.reps ?? reps} reps
-                        </b>
-                      </div>
-                      {cue(i + 1, catalog[m])}
-                      {lessonFor(m) && (
-                        <button type="button" className="lesson-link" onClick={() => openLesson(m)}>
-                          Learn {names[m]} in Academy
-                        </button>
-                      )}
-                      {row && (
-                        <p className="week-muted">
-                          Rest {row.rest}s{" "}
-                          {row.note && (
-                            <>
-                              · Sheet cue — <bdi>{row.note}</bdi>
-                            </>
-                          )}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-              <p className="week-muted">Cool-down · 2 min</p>
-              {cue(5, catalog.finish)}
-              <div className="week-translation">
-                <div className="week-actions">
-                  <label>
-                    <Globe2 size={16} />
-                    <select
-                      aria-label="Plan language"
-                      disabled={!!busy || editing}
-                      value={language}
-                      onChange={(e) => {
-                        setTranslation(null);
-                        setError("");
-                        setLanguage(e.target.value as Language);
-                      }}
-                    >
-                      {Object.entries(languages)
-                        .filter(([code]) => code !== "en" && (live || code === "hi"))
-                        .map(([code, title]) => (
-                          <option value={code} key={code} lang={code}>
-                            {title}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <button
-                    className="coach-link"
-                    type="button"
-                    disabled={!!busy || !connected || editing}
-                    onClick={() => (translation ? setTranslation(null) : send("translation"))}
-                  >
-                    {translation
-                      ? "Hide translation"
-                      : busy === "translation"
-                        ? "Translating…"
-                        : "Translate plan"}
-                  </button>
+        {planning ? (
+          <>
+            <div className="week-stack">
+              <section className="panel week-calendar">
+                <div className="week-row">
+                  <h2>
+                    <CalendarDays />
+                    {fmt(start)} – {fmt(day(new Date(`${start}T12:00`), 6))}
+                  </h2>
+                  <b>
+                    {week.length} / {prefs.days} done
+                  </b>
                 </div>
                 <p className="week-muted">
-                  {editing
-                    ? "Finish editing before translating."
-                    : live
-                      ? "Sarvam Translate · Sends six English cues for the week and the target language. Uses credits."
-                      : connected
-                        ? "Mock translation · Fixed Hindi sample only. No credits used."
-                        : "Translation requires the local server."}{" "}
-                  Names and targets stay in English.
+                  {goals[prefs.goal]} · {levels[prefs.level]} · {gear[prefs.equipment]} · {duration}{" "}
+                  min available
                 </p>
-                {!editing && error && (
+                <div className="week-days">
+                  {weekdays.map((label, i) => {
+                    const index = days.indexOf(i);
+                    const complete = week.some((e) => e.slot === index);
+                    return index < 0 ? (
+                      <div key={label}>
+                        <span>{label}</span>Rest
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-pressed={index === slot}
+                        key={label}
+                        onClick={() => {
+                          choose(index);
+                          setMinutes("");
+                          setNotice("");
+                        }}
+                      >
+                        <span>{label}</span>
+                        {complete ? (
+                          <>
+                            <Check size={18} />
+                            <span className="sr-only">Done</span>
+                          </>
+                        ) : (
+                          `0${index + 1}`
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="week-muted">
+                  Select a workout to review or log it today. The schedule repeats weekly.
+                </p>
+              </section>
+              {daily && (
+                <div className="tool-preview">
+                  <div className="week-row">
+                    <b>
+                      Today ·{" "}
+                      {daily.kind === "time"
+                        ? `${duration} minutes`
+                        : daily.kind === "rest"
+                          ? "Recovery day"
+                          : daily.kind === "upper"
+                            ? "Upper body"
+                            : "Gentle session"}
+                    </b>
+                    <button type="button" onClick={() => store.setDaily(null)}>
+                      Undo adjustment
+                    </button>
+                  </div>
+                  <p className="week-muted">Tab only. Your weekly template stays the same.</p>
+                </div>
+              )}
+              {daily?.kind !== "rest" && (
+                <section className="panel week-session">
+                  <div className="week-row">
+                    <span className="week-kicker">
+                      Workout 0{slot + 1} · {weekdays[days[slot] ?? 0]}
+                    </span>
+                    <small>
+                      {plan.sheet
+                        ? daily
+                          ? "Adjusted · sheet paused"
+                          : "Reviewed sheet"
+                        : providers[plan.source]}
+                    </small>
+                  </div>
+                  <h2>
+                    {names[moves[pair[0]]]} + {names[moves[pair[1]]]}
+                  </h2>
+                  <p className="week-muted">Warm-up · {duration === 10 ? 2 : 3} min</p>
+                  {cue(0, catalog.intro)}
+                  <ol>
+                    {pair.map((i) => {
+                      const m = moves[i];
+                      const row = daily ? undefined : plan.sheet?.[i];
+                      return (
+                        <li key={m}>
+                          <div className="week-row">
+                            <strong>{names[m]}</strong>
+                            <b>
+                              {row?.sets ?? sets} {(row?.sets ?? sets) === 1 ? "set" : "sets"} ×{" "}
+                              {row?.reps ?? reps} reps
+                            </b>
+                          </div>
+                          {cue(i + 1, catalog[m])}
+                          {lessonFor(m) && (
+                            <button
+                              type="button"
+                              className="lesson-link"
+                              onClick={() => openLesson(m)}
+                            >
+                              Learn {names[m]} in Academy
+                            </button>
+                          )}
+                          {row && (
+                            <p className="week-muted">
+                              Rest {row.rest}s{" "}
+                              {row.note && (
+                                <>
+                                  · Sheet cue — <bdi>{row.note}</bdi>
+                                </>
+                              )}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <p className="week-muted">Cool-down · 2 min</p>
+                  {cue(5, catalog.finish)}
+                  <div className="week-translation">
+                    <div className="week-actions">
+                      <label>
+                        <Globe2 size={16} />
+                        <select
+                          aria-label="Plan language"
+                          disabled={!!busy || editing}
+                          value={language}
+                          onChange={(e) => {
+                            setTranslation(null);
+                            setError("");
+                            setLanguage(e.target.value as Language);
+                          }}
+                        >
+                          {Object.entries(languages)
+                            .filter(([code]) => code !== "en" && (live || code === "hi"))
+                            .map(([code, title]) => (
+                              <option value={code} key={code} lang={code}>
+                                {title}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <button
+                        className="coach-link"
+                        type="button"
+                        disabled={!!busy || !connected || editing}
+                        onClick={() => (translation ? setTranslation(null) : send("translation"))}
+                      >
+                        {translation
+                          ? "Hide translation"
+                          : busy === "translation"
+                            ? "Translating…"
+                            : "Translate plan"}
+                      </button>
+                    </div>
+                    <p className="week-muted">
+                      {editing
+                        ? "Finish editing before translating."
+                        : live
+                          ? "Sarvam Translate · Sends six English cues for the week and the target language. Uses credits."
+                          : connected
+                            ? "Mock translation · Fixed Hindi sample only. No credits used."
+                            : "Translation requires the local server."}{" "}
+                      Names and targets stay in English.
+                    </p>
+                    {!editing && error && (
+                      <p className="alert" role="alert">
+                        {error}
+                      </p>
+                    )}
+                  </div>
+                  {canLog ? (
+                    <form
+                      className="week-actions"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (
+                          !canLog ||
+                          busy ||
+                          editing ||
+                          day() !== today ||
+                          !Number.isInteger(+minutes) ||
+                          +minutes < 1 ||
+                          +minutes > 180
+                        )
+                          return;
+                        const entry = {
+                          date: today,
+                          slot,
+                          minutes: +minutes,
+                          moves: pair.map((i) => moves[i]),
+                        };
+                        update({ plan, log: [entry, ...log].slice(0, 365) });
+                        setMinutes("");
+                        choose(slot);
+                        setNotice("Session logged for today.");
+                      }}
+                    >
+                      <label>
+                        Actual minutes
+                        <input
+                          required
+                          type="number"
+                          inputMode="numeric"
+                          min="1"
+                          max="180"
+                          value={minutes}
+                          placeholder="1–180"
+                          onChange={(e) => setMinutes(e.target.value)}
+                        />
+                      </label>
+                      <button type="submit" className="primary" disabled={!!busy || editing}>
+                        <ClipboardCheck size={18} />
+                        Log completed workout
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="week-notice">
+                      {done
+                        ? `Slot logged on ${fmt(done.date)} · ${done.minutes} min · ${done.moves.map((m) => names[m]).join(" + ")}`
+                        : todayDone
+                          ? "Today’s workout is logged. One entry per day."
+                          : "Weekly target reached."}
+                    </p>
+                  )}
+                </section>
+              )}
+            </div>
+            <div className="week-stack">
+              <PlanTools
+                store={store}
+                connection={connection}
+                openLesson={openLesson}
+                disabled={editing || !!busy}
+              />
+              <Review
+                enabled={reviewEnabled}
+                key={JSON.stringify([connection, reviewPayload(plan, days)])}
+                plan={plan}
+                days={days}
+                mode={connection}
+                disabled={editing || !!busy}
+              />
+              <SmartImport
+                key={connection}
+                mode={connection}
+                plan={plan}
+                apply={apply}
+                disabled={editing || !!busy}
+                saved={store.saved}
+              />
+            </div>
+          </>
+        ) : progress ? (
+          <>
+            <div className="week-stack">
+              <section className="panel">
+                <h2>This week</h2>
+                <p>
+                  {week.length} / {prefs.days} done · {week.reduce((n, e) => n + e.minutes, 0)} min
+                  logged
+                </p>
+              </section>
+              <Progress log={log} today={today} remove={ask} busy={!!busy} />
+            </div>
+            <div className="week-stack">
+              <WeeklyExport key={start} log={week} planned={prefs.days} />
+              <button className="coach-link journal-link" type="button" onClick={openJournal}>
+                Fitness journal · {entries} saved <ArrowRight size={17} />
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="week-stack">
+              <section className="panel privacy">
+                <h2>Preferences</h2>
+                <label>
+                  Preferred language for coaching and training
+                  <select
+                    value={languagePreference}
+                    onChange={(e) => prefer(e.target.value as Language)}
+                  >
+                    {Object.entries(languages).map(([id, label]) => (
+                      <option value={id} key={id} lang={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p>
+                  Applies to new requests in this tab. Each voice and translation tool shows its own
+                  supported languages.
+                </p>
+                <h2>Processing</h2>
+                <p>
+                  Camera frames and poses stay on this device. Recognition depends on framing,
+                  lighting and the selected exercise. Counts can miss movements.
+                </p>
+                <p>
+                  Microphone access is separate. In live mode Send clip shares up to six seconds
+                  with Sarvam. Consenting to hands-free AI Coach automatically shares speech and
+                  recent context, plays replies and resumes listening. Voice Companion streams audio
+                  only after consent and Start conversation. Sarvam may retain conversations.
+                </p>
+                <p>
+                  Live questions, requested summaries, plan preferences, searches, documents and
+                  dubbing go to Sarvam on request and can cost credits. Journal text stays local.
+                </p>
+                <h2>Service status</h2>
+                <p>Backend · {connection}</p>
+                <p>
+                  {connection === "mock"
+                    ? "Local samples and companion rehearsal only."
+                    : live
+                      ? `Review ${reviewEnabled ? "enabled" : "off"} · Voice Companion ${companionEnabled ? "enabled" : "off"}. Provider access unverified.`
+                      : "Waiting for server access."}{" "}
+                  Cowork uses manual export.
+                </p>
+              </section>
+              <Usage connection={connection} />
+            </div>
+            <div className="week-stack">
+              <section className="panel week-data">
+                <h2>Journal privacy</h2>
+                <p className="week-muted">
+                  {notes.saved ? "Saved on this browser." : "Tab only."} Anyone using this profile
+                  can read saved reflections.
+                </p>
+                <button
+                  type="button"
+                  className="coach-link"
+                  disabled={!!notes.error && !notes.saved}
+                  onClick={() => (notes.saved ? ask("unsave") : notes.commit(notes.notes, true))}
+                >
+                  {notes.saved ? "Stop saving journal" : "Save journal on this browser"}
+                </button>
+                <button type="button" className="week-clear" onClick={() => ask("notes")}>
+                  Clear journal
+                </button>
+                {notes.error && <p role="alert">{notes.error}</p>}
+              </section>
+              <section className="panel week-data">
+                <h2>
+                  <LockKeyhole />
+                  Your data
+                </h2>
+                <p className="week-muted">
+                  {store.saved
+                    ? "Saving on this browser. Anyone with access to it can read your plan and history."
+                    : "Tab only. Reloading clears unsaved changes."}{" "}
+                  Save preferences, the current plan and up to 365 manual sessions. Journal storage
+                  has separate controls. Translations and daily adjustments stay in memory.
+                </p>
+                {store.warning && (
                   <p className="alert" role="alert">
-                    {error}
+                    {store.warning}
                   </p>
                 )}
-              </div>
-              {canLog ? (
-                <form
-                  className="week-actions"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (
-                      !canLog ||
-                      busy ||
-                      editing ||
-                      day() !== today ||
-                      !Number.isInteger(+minutes) ||
-                      +minutes < 1 ||
-                      +minutes > 180
-                    )
-                      return;
-                    const entry = {
-                      date: today,
-                      slot,
-                      minutes: +minutes,
-                      moves: pair.map((i) => moves[i]),
-                    };
-                    update({ plan, log: [entry, ...log].slice(0, 365) });
-                    setMinutes("");
-                    choose(slot);
-                    setNotice("Session logged for today.");
-                  }}
+                <button
+                  className="coach-link"
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() => (store.saved ? ask("forget") : update(store.data, true))}
                 >
-                  <label>
-                    Actual minutes
-                    <input
-                      required
-                      type="number"
-                      inputMode="numeric"
-                      min="1"
-                      max="180"
-                      value={minutes}
-                      placeholder="1–180"
-                      onChange={(e) => setMinutes(e.target.value)}
-                    />
-                  </label>
-                  <button type="submit" className="primary" disabled={!!busy || editing}>
-                    <ClipboardCheck size={18} />
-                    Log completed workout
-                  </button>
-                </form>
-              ) : (
-                <p className="week-notice">
-                  {done
-                    ? `Slot logged on ${fmt(done.date)} · ${done.minutes} min · ${done.moves.map((m) => names[m]).join(" + ")}`
-                    : todayDone
-                      ? "Today’s workout is logged. One entry per day."
-                      : "Weekly target reached."}
-                </p>
-              )}
-            </section>
-          )}
-        </div>
-        <div className="week-stack">
-          <Progress log={log} today={today} remove={ask} busy={!!busy} />
-          <WeeklyExport key={start} log={week} planned={prefs.days} />
-          <button className="coach-link journal-link" type="button" onClick={openJournal}>
-            Fitness journal · {entries} saved <ArrowRight size={17} />
-          </button>
-          <Usage connection={connection} />
-          <section className="panel week-data">
-            <h2>
-              <LockKeyhole />
-              Your data
-            </h2>
-            <p className="week-muted">
-              {store.saved
-                ? "Saving on this browser. Anyone with access to it can read your plan and history."
-                : "Tab only. Reloading clears unsaved changes."}{" "}
-              Save preferences, the current plan and up to 365 manual sessions. Journal storage has
-              separate controls. Translations and daily adjustments stay in memory.
-            </p>
-            {store.warning && (
-              <p className="alert" role="alert">
-                {store.warning}
-              </p>
-            )}
-            <button
-              className="coach-link"
-              type="button"
-              disabled={!!busy}
-              onClick={() => (store.saved ? ask("forget") : update(store.data, true))}
-            >
-              {store.saved ? "Stop saving" : "Save on this browser"}
-            </button>
-            <button
-              className="week-clear"
-              type="button"
-              disabled={!!busy}
-              onClick={() => ask("clear")}
-            >
-              <Trash2 size={16} />
-              Clear planner data
-            </button>
-          </section>
-        </div>
+                  {store.saved ? "Stop saving" : "Save on this browser"}
+                </button>
+                <button
+                  className="week-clear"
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() => ask("clear")}
+                >
+                  <Trash2 size={16} />
+                  Clear planner data
+                </button>
+              </section>
+            </div>
+          </>
+        )}{" "}
       </div>
       <dialog ref={dialog} aria-labelledby="week-confirm">
         <div className="week-row">
           <h2 id="week-confirm">
-            {confirm === "clear"
-              ? "Clear planner data?"
-              : confirm === "forget"
-                ? "Stop saving?"
-                : "Remove session?"}
+            {confirm === "notes"
+              ? "Clear journal?"
+              : confirm === "unsave"
+                ? "Stop saving journal?"
+                : confirm === "local" || confirm === "recommend"
+                  ? "Replace weekly plan?"
+                  : confirm === "clear"
+                    ? "Clear planner data?"
+                    : confirm === "forget"
+                      ? "Stop saving?"
+                      : "Remove session?"}
           </h2>
           <button
             className="close"
@@ -694,11 +817,17 @@ export function Planner({
           </button>
         </div>
         <p>
-          {confirm === "clear"
-            ? "Remove preferences, plan and all manual sessions from this tab and browser."
-            : confirm === "forget"
-              ? "Remove the browser copy. Keep your data in this tab until reload."
-              : "Remove this manual entry from your history and progress."}
+          {confirm === "notes"
+            ? "Delete all reflections, draft and saved copy."
+            : confirm === "unsave"
+              ? "Remove the browser copy and keep notes in this tab."
+              : confirm === "local" || confirm === "recommend"
+                ? `${confirm === "recommend" ? (live ? "Send preferences to Sarvam 105B and spend credits." : "Use mock recommendations.") : "Use local selections."} Replace the current plan and any sheet or daily changes with ${draft.days} workouts per week, ${draft.minutes} minutes each. Logs stay unchanged.`
+                : confirm === "clear"
+                  ? "Remove preferences, plan and all manual sessions from this tab and browser."
+                  : confirm === "forget"
+                    ? "Remove the browser copy. Keep your data in this tab until reload."
+                    : "Remove this manual entry from your history and progress."}
         </p>
         <div className="week-actions">
           <button className="primary" type="button" onClick={confirmed}>

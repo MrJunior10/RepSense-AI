@@ -66,7 +66,8 @@ export function useNotes() {
       return false;
     }
   }
-  return { ...state, commit };
+  const [draft, edit] = useState("");
+  return { ...state, commit, draft, edit };
 }
 type Action = "save" | "clear" | "stop" | Note | null;
 export function Reflections({
@@ -80,7 +81,7 @@ export function Reflections({
   voice: Config | null;
   message: string;
 }) {
-  const [draft, edit] = useState("");
+  const { draft, edit } = notes;
   const [language, select] = useState<Language>("en");
   const [suggestion, suggest] = useState("");
   const [action, ask] = useState<Action>(null);
@@ -158,8 +159,8 @@ export function Reflections({
               />
             </label>
             <p className="week-muted">
-              Typed notes stay local. Saving a note never records reps or minutes. Drafts clear when
-              you leave.
+              Typed notes stay local. Saving a note never records reps or minutes. Drafts stay in
+              this tab until reload.
             </p>
             <div className="week-translation">
               <strong>
@@ -265,7 +266,7 @@ export function Reflections({
           <section className="panel week-history">
             <h2>Journal history · {notes.notes.length}</h2>
             {!notes.notes.length && (
-              <p className="week-muted">Saved reflections will appear here.</p>
+              <p className="week-muted">Saved reflections will appear here, newest first.</p>
             )}
             {notes.notes.map((n, i) => (
               <article key={n.id}>
@@ -303,7 +304,7 @@ export function Reflections({
             {notes.saved
               ? "Saved on this browser. Anyone using this profile can read your notes."
               : "Tab only. Reloading removes these reflections."}{" "}
-            Journal storage is separate from My week. No audio is saved.
+            Journal storage is separate from Workout Planner. No audio is saved.
           </p>
           <button
             className="coach-link"

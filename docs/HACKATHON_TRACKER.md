@@ -1,6 +1,6 @@
 # Hit the Gym · evidence register
 
-Owner update for published Phase 7 commit `f90e92e` — 140 points, 55/70 product points, eight approved products, ten approved Indian languages, 31/50 project quality, 10 feedback points, one streak day and one approved social post. Nine published product paths. The reason for five missing Token Factory points remains unconfirmed. Phase 8 changes are local and unsubmitted. See [product-by-product status](SARVAM_PRODUCTS.md) and [acceptance](PHASE_8.md).
+Owner update for published Phase 7 commit `f90e92e` — 140 points, 55/70 product points, eight approved products, ten approved Indian languages, 31/50 project quality, 10 feedback points, one streak day and one approved social post. Nine published product paths. The reason for five missing Token Factory points remains unconfirmed. Phase 8 matches cached origin/main at `e167cea`. Public availability is unverified. Phase 9 is local. See [product-by-product status](SARVAM_PRODUCTS.md) and [acceptance](PHASE_9.md).
 
 | Milestone | Evidence |
 | --- | --- |
@@ -95,3 +95,15 @@ Should an AI coach need your workout video? RepSense AI keeps it on device. You 
 **Send an update**
 
 I tested a short squat set and saw 3/3. Push-up setup was tiring and curls missed the mark. RepSense now checks framing before exertion and lets me select the working arm. The revised counting logic has offline coverage. Physical retesting and live speech checks are next.
+
+## Phase 9 · local evidence
+
+The ten product paths include the gated Voice Agents bridge. Token Factory has two uses within one product. Cowork remains a manual package plus an isolated connector experiment. No new points, approvals, hardware outcomes or live checks are inferred. See [the owner findings, regression evidence and pending steps](PHASE_9.md).
+
+## Phase 9.1 · owner-reported live acceptance
+
+The owner reports working 105B planning and multilingual coaching, Gemma review, EmbeddingGemma search, Bengali translation preserving targets, Prism adaptation, English and Bengali Saaras and Bulbul, editable Dictate and four extracted exercises in Document AI. Numerical comparison is incomplete. Hindi wall push-up dubbing failed. Voice Agents and Cowork have no live evidence. [Follow-up coaching, diagnostics and release assessment](PHASE_9_1.md) distinguish the new offline results from those earlier observations. No change to points or official approvals is assumed.
+
+## Phase 9.2 · local discussion mode
+
+Owner-confirmed Phase 9.1 conversation. Automatic turns, correction, policy and managed transcript handling have offline evidence only. No change to reported points or approvals. See [the test record and release decision](PHASE_9_2.md).

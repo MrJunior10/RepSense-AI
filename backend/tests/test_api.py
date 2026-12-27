@@ -597,3 +597,111 @@ async def test_smoke_redacts_unsafe_fields_and_fallback_id(failed_smoke, unsafe)
     assert unsafe not in output
     assert "Error code = unavailable" in output
     assert "Request ID = unavailable" in output
+
+
+@pytest.mark.parametrize(
+    ("language", "dialogue"),
+    [
+        (
+            "en",
+            [
+                ("Suggest a beginner home workout.", "What equipment do you have?"),
+                ("I don't have any equipment.", "Try a gentle bodyweight routine."),
+                ("Make it 20 minutes.", "Here is a 20 minute beginner routine without equipment."),
+            ],
+        ),
+        (
+            "bn",
+            [
+                ("বাড়িতে পেশি শক্তিশালী করার জন্য কী কী ব্যায়াম করতে পারি?", "আপনার কাছে কি ডাম্বেল আছে?"),
+                ("আমার কাছে কোনো ডাম্বেল নেই।", "নিজের শরীরের ওজন ব্যবহার করে শুরু করতে পারেন।"),
+            ],
+        ),
+    ],
+)
+async def test_multiturn_serialized_v2(language, dialogue):
+    requests = []
+
+    def handle(req):
+        requests.append(json.loads(req.content))
+        return httpx.Response(200, json=completion(dialogue[len(requests) - 1][1]))
+
+    history = []
+    expected = []
+    async with live_client(handle) as client:
+        for question, answer in dialogue:
+            response = await client.post(
+                "/api/coach",
+                json=dict(mode="live", language=language, question=question, history=history),
+            )
+            assert response.status_code == 200 and response.json()["answer"] == answer
+            expected.append({"role": "user", "content": question})
+            body = requests[-1]
+            assert body["messages"][0]["role"] == "system"
+            assert Language(language).name in body["messages"][0]["content"]
+            assert body["messages"][1:] == expected
+            assert (body["model"], body["max_tokens"], body["reasoning_effort"]) == (
+                "sarvam-105b",
+                1024,
+                "none",
+            )
+            history.append({"question": question, "answer": response.json()["answer"]})
+            expected.append({"role": "assistant", "content": answer})
+    assert len(requests) == len(dialogue)
+
+
+async def test_history_rejects_roles_malformed_pairs_oversize_and_mixed_workouts():
+    handler = Mock()
+    pair = {"question": "private question", "answer": "private answer"}
+    async with live_client(handler) as client:
+        for history in [
+            [{"role": "system", "content": "private"}],
+            [{**pair, "extra": "private"}],
+            [{**pair, "answer": "  "}],
+            [{**pair, "question": "a" * 501}],
+            [pair] * 5,
+            [{**pair, "answer": "private" + chr(0)}],
+        ]:
+            r = await client.post(
+                "/api/coach", json={**QUESTION, "mode": "live", "history": history}
+            )
+            assert r.status_code == 422 and "private" not in r.text
+        assert (
+            await client.post("/api/coach", json={**WORKOUT, "mode": "live", "history": [pair]})
+        ).status_code == 422
+        assert (
+            await client.post(
+                "/api/coach",
+                json={**QUESTION, "mode": "live", "history": [{**pair, "answer": "অ" * 3000}]},
+            )
+        ).status_code == 413
+    handler.assert_not_called()
+
+
+async def test_context_http_error_never_exposes_previous_turns(caplog):
+    observed = []
+    private = "private transcript"
+    handler = Mock(
+        return_value=httpx.Response(
+            403, json={"error": {"message": private, "request_id": "private-id"}}
+        )
+    )
+    coach = SarvamCoach(SecretStr(SYNTHETIC), transport=httpx.MockTransport(handler))
+    api = create_app(coach, on_provider_error=observed.append)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api), base_url="http://localhost"
+    ) as c:
+        response = await c.post(
+            "/api/coach",
+            json=dict(
+                question="Just twenty minutes",
+                language="en",
+                mode="live",
+                history=[dict(question="Any advice?", answer=private)],
+            ),
+        )
+    assert response.status_code == 503
+    assert len(observed) == 1 and observed[0].upstream_status == 403
+    assert observed[0].request_id is None
+    assert private not in str(observed) + response.text + caplog.text
+    handler.assert_called_once()

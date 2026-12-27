@@ -253,7 +253,33 @@ export function useJournal() {
       });
     }
   }
-  return { ...state, update, erase, daily, setDaily };
+  const [language, setLanguage] = useState<Language>("hi");
+  const [translation, setTranslation] = useState<string[] | null>(null);
+  const [chosen, choose] = useState<number | null>(null);
+  const [minutes, setMinutes] = useState("");
+  const plan = state.data.plan;
+  useEffect(() => {
+    if (plan) {
+      setTranslation(null);
+      choose(null);
+      setMinutes("");
+    }
+  }, [plan]);
+  return {
+    ...state,
+    update,
+    erase,
+    daily,
+    setDaily,
+    language,
+    setLanguage,
+    translation,
+    setTranslation,
+    chosen,
+    choose,
+    minutes,
+    setMinutes,
+  };
 }
 
 export class PlanError extends Error {}

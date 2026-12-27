@@ -2,15 +2,19 @@
 
 **Your Body. Your Language. Your AI Trainer.**
 
-Sarvam AI Hackathon · Hit the Gym · Phase 8 (local)
+Sarvam AI Hackathon · Hit the Gym · Phase 9.2 (local)
 
-**Review plan** in My week runs independent checks. The live reviewer uses Gemma 4 31B through Token Factory. **Fitness companion** in AI Coach rehearses controls in mock mode. The separate live Voice Agents relay is disabled by default. **Weekly review for Cowork** beside Activity creates a local, editable handoff. No automatic uploads. See [Phase 8 setup and acceptance](docs/PHASE_8.md) and the [eleven-product tracker](docs/SARVAM_PRODUCTS.md). Backend requirements now pin the Sarvam conversation SDK and WebSocket transport.
+[Phase 9.2 report and owner acceptance](docs/PHASE_9_2.md) covers hands-free AI Coach, fitness guardrails, account setup and hosting blockers. The owner verified Phase 9.1 text follow-ups. Automatic voice and the Hindi dubbing failure still need separate owner checks. Vision remains isolated.
 
-**My week** now includes a fictional workout sheet, reviewed two-day imports and an Exercise Academy. For local synthetic tutorial audio, run `.\backend\prepare_academy.ps1` once on Windows with Microsoft Zira Desktop if the files are absent. Keep the backend in mock mode. [Setup, limits and Phases 5–7 acceptance](docs/PHASE_7.md). Both paid jobs are off by default.
+Start in **Overview**. Your weekly target, manual sessions, minutes and next workout come from local data. The sidebar and mobile menu lead to ten destinations. **Progress & Insights** contains session history, removal and the private Cowork handoff. **Settings & Privacy** controls browser copies, language and local request counters. See [Phase 9 acceptance, setup and live gates](docs/PHASE_9.md) and the [eleven-product tracker](docs/SARVAM_PRODUCTS.md).
 
-**Find exercises** in My week or AI Coach. Preview swaps and changes before applying them. **Journal** keeps editable reflections separate from workout totals. Mock mode provides keyword ranking, English change rules and a fixed voice sample. The live paths use Token Factory embeddings, Prism decisions and Dictate, with verification pending. [Phase 5 and 6 acceptance](docs/PHASE_6.md) · [Service tracker](docs/SARVAM_PRODUCTS.md)
+**Workout Planner → Independent plan review** uses [Gemma 4 31B through Token Factory](backend/app/review.py) in an explicitly enabled live backend. The model ID is `gemma4` on Chat Completion V2. The reviewer checks the actual weekly template separately from Sarvam 105B selection. Mock mode uses deterministic local checks. The owner reports successful live Gemma review and semantic search. **Voice Companion** offers a microphone-free rehearsal. Its live SDK relay is disabled by default. **Cowork** offers a manual export and an isolated, unmounted connector prototype. No automatic uploads.
 
-**My week** works without a camera. Set your goal, experience, time, equipment and training days. Apply a weekly routine locally, or explicitly request exercise choices and translate the plan cues. Log actual minutes to see your four-week activity. Saving on this browser is optional. [Planner guide and acceptance steps](docs/PHASE_5.md) · [Integration plan](docs/SARVAM_PRODUCTS.md)
+**Workout Planner** includes a fictional workout sheet and reviewed two-day imports. **Exercise Academy** contains three original lessons. The Windows Zira recordings from `.\backend\prepare_academy.ps1` are local fixtures only. See [owner-operated Bulbul source replacement](docs/CONTENT_STUDIO_DIAGNOSTIC.md#bulbul-source-replacement) for the paid three-request maximum, source validation and separate dubbing prerequisites. [Setup, limits and Phases 5–7 acceptance](docs/PHASE_7.md). Both paid jobs are off by default.
+
+**Exercise Library** supports local browsing, filters and explicit searches. Preview swaps and changes before applying them. **Fitness Journal** keeps editable reflections separate from workout totals. Mock mode provides keyword ranking, English change rules and a fixed voice sample. The live paths use Token Factory embeddings, Prism decisions and Dictate, with verification pending. [Phase 5 and 6 acceptance](docs/PHASE_6.md) · [Service tracker](docs/SARVAM_PRODUCTS.md)
+
+**Workout Planner** works without a camera. Set your goal, experience, time, equipment and training days. Apply a weekly routine locally, or explicitly request exercise choices and translate the plan cues. Log actual minutes to see your four-week activity in **Progress & Insights**. Saving on this browser is optional. [Planner guide and acceptance steps](docs/PHASE_5.md) · [Integration plan](docs/SARVAM_PRODUCTS.md)
 
 Choose an exercise, set a target and count complete movements on your device. Review the set, then choose whether to share its summary for coaching in your language. AI Coach also works without a camera.
 
@@ -27,7 +31,7 @@ See [movement limits](docs/POSE_ENGINE.md#phase-4-exercise-profiles) and the [sh
 
 **Mock mode is the default.** It works without a key. Live text coaching uses Sarvam 105B and consumes credits. The owner verified Hindi and Bengali text coaching in Phase 1 and observed the camera, overlay and full squat counts in Phase 2. Workout coaching has mock and offline HTTP contract coverage. A controlled webcam tally, the updated setup flow on hardware and live workout coaching remain pending. The full camera recovery checklist remains open. Saaras and Bulbul have offline coverage only.
 
-**Try [multilingual voice](docs/VOICE.md)** in AI Coach or Live Training. Mock mode uses a labeled English transcript fixture and a short test tone. Voice coaching is opt-in. In live mode the microphone records only on request, stops at six seconds and waits for **Send clip**. Cloud speech and live coaching use credits.
+**Try [multilingual voice](docs/VOICE.md)** in AI Coach or Live Training. Mock mode uses a labeled English transcript fixture and a short test tone. Voice coaching is opt-in. Manual recording waits for **Send clip**. In AI Coach select a language, review the disclosure and choose **Start discussion** for turn-based automatic speech submission and playback. The microphone is disabled while the coach answers. Up to 6 seconds per phrase, 4 attempts and 2 minutes. Stop with **End discussion**. Cloud speech and live coaching use credits.
 
 ## Try it on Windows
 
@@ -73,7 +77,7 @@ Set-Location 'D:\Downloads\repsense-ai\frontend'
 npm.cmd run dev
 ```
 
-Open [RepSense AI](http://127.0.0.1:5173/). Check for **Mock mode**. If a previous server is still running, close it in its own terminal before starting that service. Restart an older backend to load the Phase 4 summary contract.
+Open [RepSense AI](http://127.0.0.1:5173/). Check for **Mock mode**. If a previous server is still running, close it in its own terminal before starting that service. Restart an older backend to load the latest local routes.
 
 1. Choose **Start workout**, select an exercise and set 1–50 reps. The labeled examples disappear during capture.
 2. Follow the selected camera guide in good light. Press **Start camera** and allow video. Tracking stays local. Camera permission never requests audio.
@@ -82,7 +86,7 @@ Open [RepSense AI](http://127.0.0.1:5173/). Check for **Mock mode**. If a previo
 5. For a missed movement, stop and expand **Local diagnostics** before resetting. **Copy diagnostic snapshot** copies sanitized status text only. No video or coordinates are included. You can stop after one attempt.
 6. Optionally select a language and **Get session coaching** to share only the displayed aggregates, exercise and language. **Restart** returns to setup. No set history is saved.
 
-For text alone, open **AI Coach**, select **हिन्दी**, choose a prompt and press **Get coaching** or **Ctrl + Enter**. Edit or clear the question after reading the sample. Press Ctrl + C in each server terminal to stop.
+For text alone, open **AI Coach**, select **हिन्दी**, choose a prompt and press **Get coaching** or **Ctrl + Enter**. Type a follow-up in **Your reply** and select **Send reply**. Mock replies are independent local samples. In live mode the coach sends the displayed number of recent exchanges. **New conversation** drops the thread and keeps the draft. **Clear conversation** removes both. Leaving AI Coach preserves these in memory until reload. Playback is optional on each eligible answer. Press Ctrl + C in each server terminal to stop.
 
 For a microphone-free check, open **AI Coach**, choose **Try sample transcript**, edit the question and press **Get coaching**. **Play mock tone** checks audio delivery. In **Live Training**, enable **Voice coach** for event tones and the mock command selector during an active or paused set. See [acceptance and separate owner-only live checks](docs/VOICE_ACCEPTANCE.md).
 
@@ -109,7 +113,7 @@ Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:5173/api/coach' -ContentTy
 
 [.env.example](.env.example) documents the variables. No file needs to be copied. The backend reads process variables only. Never put a key in the frontend, a browser, a command argument, source control or a screenshot. For independent verification, follow the [one-request live test](docs/LIVE_SMOKE_TEST.md). It leaves the mock app unchanged.
 
-The reply selector supports English, Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi and Odia. The UI is in English. Mock replies cover squat form, a running warm-up, a cool-down and counts for each supported exercise with rest or framing advice. Keyword matching can miss regional wording, mixed scripts and symptoms. Other questions may receive a general sample. Live coaching sends the current question or aggregate session JSON with language-specific instructions to Sarvam. Video, individual readings and landmarks stay out of the request.
+The reply selector supports English, Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi and Odia. The UI is in English. Mock replies cover squat form, a running warm-up, a cool-down and counts for each supported exercise with rest or framing advice. Keyword matching can miss regional wording, mixed scripts and symptoms. Other questions may receive a general sample. AI Coach keeps up to 12 exchanges in memory. A live submission sends the latest question and up to four recent complete pairs that fit the 8 KiB JSON cap, with language-specific instructions. Session coaching sends only the validated workout aggregates and language instruction. Video, individual readings and landmarks stay out of the request.
 
 ## Run checks
 
@@ -124,7 +128,7 @@ Set-Location 'D:\Downloads\repsense-ai\backend'
 
 Set-Location ..\frontend
 npm.cmd run lint
-.\node_modules\.bin\biome.cmd check public/voice-capture.js
+.\node_modules\.bin\biome.cmd check public/voice-capture.js public/companion-capture.js
 npm.cmd test
 npm.cmd run build
 ```
@@ -145,7 +149,7 @@ To inspect the production build locally, keep the API running, use `npm.cmd run 
 
 ## Scope and design
 
-This build runs locally for one user. My week can save preferences, a plan and manual sessions in this browser. There are no accounts, always-on listening or analytics. It offers general fitness guidance only. Single-camera angles are approximate. Do not enter sensitive health details.
+This build runs locally for one user. Workout Planner can save preferences, a plan and manual sessions in this browser. There are no accounts, always-on listening or analytics. It offers general fitness guidance only. Single-camera angles are approximate. Do not enter sensitive health details.
 
 - [Pose engine](docs/POSE_ENGINE.md) describes local inference, geometry, third-party notices and limitations.
 - [Exercise evaluation](docs/EXERCISE_VALIDATION.md) separates synthetic coverage from real counts.

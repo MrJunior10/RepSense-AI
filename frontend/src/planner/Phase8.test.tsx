@@ -110,7 +110,7 @@ test("mock rehearsal never requests audio or a session and ends on navigation", 
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
   const ui = render(<Companion mode="mock" onActive={onActive} />);
-  fireEvent.click(screen.getByText(/Fitness companion/));
+  expect(screen.getByLabelText("Starting language").querySelectorAll("option")).toHaveLength(2);
   fireEvent.click(screen.getByLabelText(/Rehearse/));
   fireEvent.click(screen.getByText("Start demo"));
   fireEvent.click(screen.getByText("Mute"));
@@ -122,6 +122,8 @@ test("mock rehearsal never requests audio or a session and ends on navigation", 
 });
 
 function fakeDevices() {
+  const sound = { start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() };
+  const input = { connect: vi.fn(), disconnect: vi.fn() };
   const track = { enabled: true, stop: vi.fn() };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   const getUserMedia = vi.fn().mockResolvedValue(stream);
@@ -138,7 +140,7 @@ function fakeDevices() {
     send = send;
     close = close;
     onopen?: () => void;
-    onmessage?: (e: { data: string }) => void;
+    onmessage?: (e: { data: string | ArrayBuffer }) => void;
     onclose?: () => void;
     constructor() {
       sockets.push(this);
@@ -160,12 +162,15 @@ function fakeDevices() {
       audioWorklet = { addModule: vi.fn() };
       resume = vi.fn();
       close = vi.fn().mockResolvedValue(null);
-      createMediaStreamSource = () => ({ connect: vi.fn() });
+      currentTime = 0;
+      createBuffer = () => ({ duration: 0.1, getChannelData: () => new Float32Array(1600) });
+      createBufferSource = () => sound;
+      createMediaStreamSource = () => input;
     },
   );
   const fetch = vi.fn().mockResolvedValue(Response.json({ ticket: "a".repeat(64), seconds: 45 }));
   vi.stubGlobal("fetch", fetch);
-  return { sockets, getUserMedia, track, fetch, stream, send, close, port };
+  return { input, sound, sockets, getUserMedia, track, fetch, stream, send, close, port };
 }
 test("gateway refusal never opens the microphone", async () => {
   const { getUserMedia, fetch } = fakeDevices();
@@ -218,4 +223,23 @@ test("session deadline releases microphone and transport", async () => {
   await vi.advanceTimersByTimeAsync(45000);
   expect(track.stop).toHaveBeenCalledOnce();
   expect(close).toHaveBeenCalledOnce();
+});
+
+test("agent interruption and end release queued playback and input", async () => {
+  const { sockets, sound, input, track } = fakeDevices();
+  const done = vi.fn();
+  companion("English", vi.fn(), done);
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  const send = (data: string | ArrayBuffer) => sockets[0]?.onmessage?.({ data });
+  send("listening");
+  send(new ArrayBuffer(3200));
+  send("interrupt");
+  expect(sound.stop).toHaveBeenCalledOnce();
+  send(new ArrayBuffer(3200));
+  send("ended");
+  expect(sound.stop).toHaveBeenCalledTimes(2);
+  expect(sound.disconnect).toHaveBeenCalledTimes(2);
+  expect(input.disconnect).toHaveBeenCalledOnce();
+  expect(track.stop).toHaveBeenCalledOnce();
+  expect(done).toHaveBeenCalledWith("Agent ended the session.");
 });

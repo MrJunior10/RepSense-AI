@@ -1,6 +1,6 @@
 # Sarvam integration decisions
 
-The owner reports 140 points, 55/70 for products, eight approved products and ten approved Indian languages. The nine published paths at `f90e92e` include Token Factory embeddings. Phase 8 is local. Official approval is separate from live acceptance. Earlier 105B general coaching has owner-reported live evidence. No Phase 5–8 live verification is inferred. See [owner setup, spend limits and acceptance](PHASE_8.md).
+The owner reports 140 points, 55/70 for products, eight approved products and ten approved Indian languages. The nine published paths at `f90e92e` include Token Factory embeddings. Phase 8 matches cached origin/main at `e167cea`. Public availability is unverified. Phase 9.2 is local. Official approval is separate from live acceptance. See [owner setup, spend limits and acceptance](PHASE_9_2.md).
 
 ## Costs and access
 
@@ -10,37 +10,37 @@ Check the [current rate card](https://docs.sarvam.ai/api/getting-started/pricing
 
 |Product|Local status|Official approval reported by owner|Verification still needed|
 |---|---|---|---|
-|Sarvam 105B|Implemented and offline verified, earlier general text live|Approved|Plan selection and summary|
-|Prism|Implemented and offline verified|Approved|Check probabilities and refusals|
-|Saaras|Implemented and offline verified|Approved|Live clip transcription|
-|Bulbul|Implemented and offline verified|Approved|Speaker and language quality|
-|Dictate|Implemented and offline verified|Approved|Reflection quality and consent|
-|Mayura / Sarvam Translate|Implemented and offline verified|Approved|Check meaning, numbering and scripts|
-|Document AI|Implemented and offline verified|Approved|Extract fidelity and retention discrepancy|
-|Content Studio|Implemented and offline verified|Approved|Rights, signing, billing, export and listening|
-|[Token Factory](https://docs.sarvam.ai/api/token-factory)|Published EmbeddingGemma 2 retrieval plus local [Gemma 4 31B](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) independent plan review|Unconfirmed, five points missing|Confirm eligibility and verify both paths separately|
-|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|SDK protocol bridge implemented locally, integration-ready with live access blocked|Unconfirmed|Entitlement, agent version, WSS host, retention and live conversation|
-|[Indus Cowork](https://www.sarvam.ai/products/indus-cowork)|Local export, original manual package and unregistered connector tool only|Unconfirmed|Organizer eligibility, price and authorized Cowork run|
+|Sarvam 105B|Owner verified planning and multilingual coaching, including Phase 9.1 follow-ups.|Approved|Automatic voice, new guardrails and session summary|
+|Prism|Owner verified adaptation, including one 94.8% classification|Approved|Broader ambiguity and refusal cases|
+|Saaras|Owner verified English and Bengali recognition|Approved|Further turns in the new conversation|
+|Bulbul|Owner heard English and Bengali synthesis|Approved|Per-turn playback in the new UI|
+|Dictate|Owner verified editable journal transcription|Approved|Additional speakers and scripts|
+|Mayura / Sarvam Translate|Owner verified Bengali cues, names and targets|Approved|Other languages and larger samples|
+|Document AI|Owner verified extraction of four exercises in the fictional PDF|Approved|Compare every numerical field and confirm retention|
+|Content Studio|Live Hindi wall push-up dub failed. Local diagnostics and fixtures passed.|Approved|Establish the failed stage, check access, signed storage and actual export|
+|[Token Factory](https://docs.sarvam.ai/api/token-factory)|Owner verified both EmbeddingGemma 2 retrieval and [Gemma 4 31B](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) review|Unconfirmed|Organizer scoring and eligibility|
+|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|Headless SDK protocol, transcript interruption and version gate tested offline|Unconfirmed|Entitlement, agent version, WSS host, retention and live conversation|
+|[Indus Cowork](https://www.sarvam.ai/products/indus-cowork)|Local export, private skill and unmounted MCP subset verified with fictional data|Unconfirmed|Organizer eligibility, protocol and identity compatibility, private host approval and authorized Cowork test|
 
 Approval of eight products does not explain why Token Factory received no points. [Managed Agents CLI](https://docs.sarvam.ai/managed-agents/cli/commands) expressly separates Cowork-built agents from Managed Agents. Neither a local file nor a proposed connector demonstrates a connected Cowork product. No additional points claimed.
 
-## Published path details
+## Path details and additional coverage
 
 |Product|Use and evidence|Still pending|
 |---|---|---|
-|[Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2)|General and summary coaching plus constrained plan selection. Owner previously checked Hindi and Bengali general text.|Live summary and weekly selections.|
-|Saaras|Explicit short speech input and allowlisted commands. Injected HTTP and recording tests.|Live speech review.|
-|Bulbul|Explicit playback of answers and selected workout cues. Mock audio is synthetic.|Live speaker and language review.|
+|[Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2)|General and summary coaching plus constrained plan selection. Owner previously checked Hindi and Bengali general text.|Live summary and hands-free continuity.|
+|Saaras|Explicit short speech input and allowlisted commands. Injected HTTP and recording tests.|Follow-up capture and transfer.|
+|Bulbul|Explicit playback of answers and selected workout cues. Mock audio is synthetic.|Per-message playback.|
 |[Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text)|Approved English planner cues, separate from exercise quantities. Offline HTTP checks and a labeled Hindi sample.|Verify target scripts, meaning and retention of line markers.|
 |[Token Factory embeddings](https://docs.sarvam.ai/api/token-factory/embeddings-api)|`embeddinggemma-2` ranks public moves for a query. Eligibility is deterministic. Tests use controlled vectors. At ₹2 per million input tokens, 1,000 tokens would cost about ₹0.002.|Confirm ranking on real queries, caching, price and separate eligibility from 105B.|
 |[Prism](https://docs.sarvam.ai/api/token-factory/decisions-api)|Typed modification choice and a review step. ₹4 per million input tokens gives about ₹0.002 for 500 tokens.|Check real classification quality, probabilities, refusal cases and eligibility.|
 |[Dictate](https://docs.sarvam.ai/api-reference/dictate/clip)|Short journal clip with context and vocabulary. Separate editable suggestion. Six seconds about ₹0.05 before any rounding at ₹0.50/min.|Check account access, script quality, corrections and eligibility separately from Saaras.|
 
-## New offline implementations
+## Document and dubbing paths
 
 |Product|Workflow and public API estimate|Still pending|
 |---|---|---|
-|[Document AI](https://docs.sarvam.ai/api-reference/doc-ai/job/extract)|One confirmed sheet → structured Basic Extract → editable review → confirmed local weekly plan. About ₹1 per page.|Confirm account capabilities, retention discrepancy and real extraction fidelity.|
+|[Document AI](https://docs.sarvam.ai/api-reference/doc-ai/job/extract)|One confirmed sheet → structured Basic Extract → editable review → confirmed local weekly plan. About ₹1 per page.|Verify numerical fields and clarify retention.|
 |[Content Studio](https://docs.sarvam.ai/creative/api/dubbing/overview)|Single-speaker original audio → preset voice dub → WAV export. Public API ₹40 per minute per target, under eight seconds here.|Confirm usage rights, billing pool, account access, signed storage host, voice, export and language quality. No owner media.|
 
 ## Phase 8 acceptance

@@ -12,7 +12,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import SecretStr
 
-from .academy import Dub, render, source
+from .academy import AZURE, Dub, DubError, Failure, render, source
 from .sheets import EXTRACT, check, example, fixture, preview, validate_sheet
 
 API = "https://api.sarvam.ai"
@@ -27,6 +27,9 @@ class Job:
     rows: list | None = None
     audio: bytes | None = None
     task: asyncio.Task | None = None
+    stage: str = "source"
+    failure: Failure | None = None
+    upstream_status: int | None = None
 
 
 class Gateway:
@@ -54,10 +57,22 @@ class Gateway:
             await request.aread()
             r = await transport.handle_async_request(request)
             try:
-                check(
-                    200 <= r.status_code < 300
-                    and r.headers.get("content-encoding", "identity") == "identity"
-                )
+                status = r.status_code
+                if not 200 <= status < 300:
+                    reason = (
+                        Failure.STORAGE
+                        if storage
+                        else {
+                            401: Failure.AUTH,
+                            402: Failure.BILLING,
+                            403: Failure.ACCESS,
+                            429: Failure.LIMIT,
+                            400: Failure.REJECTED,
+                            422: Failure.REJECTED,
+                        }.get(status, Failure.PROVIDER if status >= 500 else Failure.HTTP)
+                    )
+                    raise DubError(reason, status if 300 <= status <= 599 else None)
+                check(r.headers.get("content-encoding", "identity") == "identity")
                 buf = bytearray()
                 async for chunk in r.aiter_bytes():
                     check(len(buf) + len(chunk) <= limit)
@@ -105,6 +120,17 @@ class Jobs:
         self.interval = interval if interval is not None else (5 if mode == "live" else 0.4)
         self.deadline = deadline
 
+    def dub_readiness(self):
+        # Only local configuration. No DNS, upstream requests or host disclosure.
+        gateway = self.gateways.get("dub")
+        if not gateway:
+            return "off"
+        if self.limits["dub"].total:
+            return "used"
+        if not gateway.host:
+            return "sarvam-only"
+        return "pinned" if AZURE.fullmatch(gateway.host) else "invalid"
+
     def discard(self, key):
         job = self.active.pop(key, None)
         if job and job.task and not job.task.done():
@@ -119,6 +145,8 @@ class Jobs:
             raise HTTPException(409, "Confirm the current processing mode.")
         if self.mode == "live" and kind not in self.gateways:
             raise HTTPException(403, "Feature disabled.")
+        if self.mode == "live" and kind == "dub" and self.dub_readiness() == "invalid":
+            raise HTTPException(403, "Invalid storage configuration.")
         if key in self.active or any(
             j.kind == kind and j.task and not j.task.done() for j in self.active.values()
         ):
@@ -161,8 +189,20 @@ class Jobs:
                     job.audio = await render(job, gateway, *payload, self.interval)
                 job.state = "completed"
         except (TimeoutError, httpx.TimeoutException):
+            job.failure = Failure.TIMEOUT
             job.state = "timeout"
+        except DubError as exc:
+            job.failure = exc.reason
+            job.upstream_status = exc.status
+            job.state = "failed"
+        except httpx.TransportError:
+            job.failure = Failure.NETWORK
+            job.state = "failed"
+        except (ValueError, KeyError, TypeError, RecursionError):
+            job.failure = Failure.CONTRACT
+            job.state = "failed"
         except Exception:
+            job.failure = Failure.INTERNAL
             job.state = "failed"
 
 
@@ -201,7 +241,23 @@ def register_jobs(api: FastAPI, jobs: Jobs):
     @api.get("/api/jobs/status")
     async def status(req: Request):
         job = current(req)
-        return {"kind": job.kind, "mode": jobs.mode, "state": job.state, "rows": job.rows}
+        result = {"kind": job.kind, "mode": jobs.mode, "state": job.state, "rows": job.rows}
+        if job.kind == "dub" and job.failure is not None:
+            result["diagnostic"] = {
+                "stage": job.stage,
+                "code": job.failure.value,
+                "http": job.upstream_status,
+            }
+        return result
+
+    @api.get("/api/academy/source/{lesson}")
+    async def narration(lesson: Literal["heel", "press", "roll"]):
+        try:
+            return Response(
+                source(lesson), media_type="audio/wav", headers={"Cache-Control": "no-store"}
+            )
+        except Exception:
+            raise HTTPException(503, "Tutorial unavailable.") from None
 
     @api.post("/api/academy/dub", status_code=202)
     async def dub(req: Request, body: Dub):

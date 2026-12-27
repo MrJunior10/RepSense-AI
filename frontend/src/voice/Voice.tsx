@@ -36,7 +36,11 @@ export function Listen({
   config,
   language,
   text,
+  onPlay,
+  disabled = false,
 }: {
+  onPlay?: (player: Player) => void;
+  disabled?: boolean;
   config: Config;
   language: Language;
   text: string;
@@ -49,7 +53,14 @@ export function Listen({
       <button
         type="button"
         className="voice-btn"
-        onClick={() => (busy ? player.stop() : player.read(text))}
+        disabled={disabled}
+        onClick={() => {
+          if (busy) player.stop();
+          else {
+            onPlay?.(player);
+            player.read(text);
+          }
+        }}
       >
         {busy ? (
           <>

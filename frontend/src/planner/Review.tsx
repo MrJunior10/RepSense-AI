@@ -226,8 +226,19 @@ export function WeeklyExport({ log, planned }: { log: Entry[]; planned: number }
           placeholder="In your own words"
         />
       </label>
-      <p>Journal entries are excluded. Check this exact preview before downloading.</p>
-      <pre dir="auto">{summary}</pre>
+      <p>
+        Journal entries are excluded. Cowork is disconnected. Download only what you want to share.
+      </p>
+      <div className="tool-preview">
+        <strong>{log.length} sessions logged</strong>
+        {target && <p>Weekly target · {planned} sessions</p>}
+        {time && <p>{log.reduce((n, e) => n + e.minutes, 0)} minutes logged</p>}
+        {note.trim() && <p dir="auto">{note.trim()}</p>}
+      </div>
+      <details>
+        <summary>Inspect exact export</summary>
+        <pre dir="auto">{summary}</pre>
+      </details>
       <button
         className="coach-link"
         type="button"

@@ -53,6 +53,7 @@ test-results/
 .pnpm-store/
 
 # Local state, logs and private media
+/backend/academy/bulbul-v3-shubh/
 *.db
 *.db-*
 *.sqlite*

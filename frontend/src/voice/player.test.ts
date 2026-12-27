@@ -110,6 +110,25 @@ test("one active and one pending cue, no overlap, priority and memoized generic 
   expect(s.play).toHaveBeenCalledTimes(4);
   s.player.dispose();
 });
+test("mock sound stays attached until ended, rejection is visible and never retries", async () => {
+  const s = playback();
+  s.player.read("preview");
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(s.sound().volume).toBe(0.8);
+  expect(s.revoke).not.toHaveBeenCalled();
+  s.sound().onended?.();
+  expect(s.revoke).toHaveBeenCalledOnce();
+  s.play.mockRejectedValueOnce(Object.assign(new Error(), { name: "NotAllowedError" }));
+  s.player.read("preview");
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(s.report).toHaveBeenLastCalledWith(expect.stringContaining("Playback blocked"), false);
+  expect(s.request).toHaveBeenCalledTimes(2);
+  expect(s.revoke).toHaveBeenCalledTimes(2);
+  s.player.read("preview");
+  expect(s.play).toHaveBeenCalledTimes(3);
+  expect(s.request).toHaveBeenCalledTimes(2);
+  s.player.dispose();
+});
 test("tracking recovery cancels a delayed loss announcement", async () => {
   const s = playback();
   const late = Promise.withResolvers<Response>();

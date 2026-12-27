@@ -149,15 +149,13 @@ class MockVoice:
         return Transcription(transcript=SAMPLES[sample], language_code="en-IN")
 
     async def synthesize(self, request: SpeechRequest) -> bytes:
-        # Short nonverbal test signal, never presented as synthesized speech.
-        return wav(
-            b"".join(
-                struct.pack(
-                    "<h", int(3800 * math.sin(2 * math.pi * 540 * i / RATE) * (1 - i / 3200))
-                )
-                for i in range(3200)
-            )
-        )
+        # One second at 540 Hz with 40 ms raised-cosine ramps and headroom.
+        def sample(i: int) -> int:
+            ramp = min(i, RATE - 1 - i, RATE // 25) / (RATE // 25)
+            envelope = 0.5 - 0.5 * math.cos(math.pi * ramp)
+            return round(6000 * math.sin(2 * math.pi * 540 * i / RATE) * envelope)
+
+        return wav(b"".join(struct.pack("<h", sample(i)) for i in range(RATE)))
 
 
 class SarvamVoice:
@@ -236,6 +234,13 @@ class SarvamVoice:
         return result
 
     async def synthesize(self, request: SpeechRequest) -> bytes:
+        return await self._synthesize(request, original=False)
+
+    async def synthesize_original(self, request: SpeechRequest) -> bytes:
+        """For offline asset authoring. Preserve the validated provider WAV byte for byte."""
+        return await self._synthesize(request, original=True)
+
+    async def _synthesize(self, request: SpeechRequest, *, original: bool) -> bytes:
         data = await self._post(
             "text-to-speech",
             json={
@@ -254,6 +259,7 @@ class SarvamVoice:
             audio = base64.b64decode(items[0], validate=True)
             if self._key.get_secret_value().encode() in audio:
                 raise ValueError()
-            return validate_wav(audio, recording=False)
+            canonical = validate_wav(audio, recording=False)
+            return audio if original else canonical
         except ValueError:
             raise VoiceError(502) from None

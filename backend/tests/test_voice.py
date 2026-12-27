@@ -218,7 +218,18 @@ async def test_mock_separation_and_rate_limits(monkeypatch):
             else:
                 assert sample.status_code == 429
         mock = BODY | {"mode": "mock"}
-        assert (await api.post(TTS, json=mock)).content.startswith(b"RIFF")
+        import io
+        import struct
+        import wave
+
+        audio = (await api.post(TTS, json=mock)).content
+        with wave.open(io.BytesIO(audio)) as f:
+            assert f.getparams()[:5] == (1, 2, 16000, 16000, "NONE")
+            pcm = struct.unpack("<16000h", f.readframes(16000))
+            assert pcm[0] == pcm[-1] == 0
+            assert max(map(abs, pcm[:80] + pcm[-80:])) < 250
+            assert max(map(abs, pcm)) == 6000
+            assert 3900 < (sum(v * v for v in pcm) / 16000) ** 0.5 < 4400
         assert (await api.post(TTS, json=mock)).status_code == 429
         assert (await api.get("/api/voice")).json()["attempts"] == {"stt": 4, "tts": 1, "llm": 0}
     with pytest.raises(VoiceError, match="Speech service unavailable"):

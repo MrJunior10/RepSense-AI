@@ -15,6 +15,7 @@ export function companion(
   let mic: MediaStream | undefined;
   let context: AudioContext | undefined;
   let socket: WebSocket | undefined;
+  let input: MediaStreamAudioSourceNode | undefined;
   let worklet: AudioWorkletNode | undefined;
   let muted = false;
   let connected = false;
@@ -35,6 +36,7 @@ export function companion(
     clearTimeout(deadline);
     clearTimeout(handshake);
     for (const track of mic?.getTracks() ?? []) track.stop();
+    input?.disconnect();
     if (worklet) {
       worklet.port.onmessage = null;
       worklet.port.close();
@@ -132,7 +134,13 @@ export function companion(
       ws.binaryType = "arraybuffer";
       ws.onerror = ws.onclose = fail;
       ws.onopen = () => {
-        if (!abort.signal.aborted) ws.send(ticket);
+        if (!abort.signal.aborted) {
+          try {
+            ws.send(ticket);
+          } catch {
+            fail();
+          }
+        }
       };
       ws.onmessage = (e) => {
         if (abort.signal.aborted) return;
@@ -144,7 +152,7 @@ export function companion(
           if (e.data === "listening" && !connected) {
             connected = true;
             clearTimeout(handshake);
-            const source = ctx.createMediaStreamSource(media);
+            input = ctx.createMediaStreamSource(media);
             const capture = new AudioWorkletNode(ctx, "companion-capture", {
               numberOfOutputs: 0,
               channelCount: 1,
@@ -168,7 +176,7 @@ export function companion(
                 fail();
               }
             };
-            source.connect(capture);
+            input.connect(capture);
             update("Listening");
           } else if (e.data === "interrupt") {
             interrupt();

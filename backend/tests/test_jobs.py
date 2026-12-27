@@ -265,3 +265,153 @@ async def test_failure_stops(case, lesson):
         await jobs.active[TOKEN].task
         assert jobs.active[TOKEN].state == ("timeout" if case in ("poll", "timeout") else "failed")
         assert count == (37 if case == "poll" else 1)
+
+
+@pytest.mark.parametrize(
+    ("case", "stage", "reason", "status"),
+    [
+        ("unauthorized", "create", "authentication", 401),
+        ("access", "create", "access", 403),
+        ("billing", "create", "billing", 402),
+        ("quota", "create", "provider_limit", 429),
+        ("contract", "create", "request_rejected", 422),
+        ("unavailable", "create", "provider_failure", 502),
+        ("malformed", "create", "invalid_response", None),
+        ("cloning", "create", "cloning_unconfirmed", None),
+        ("wronghost", "upload_link", "storage_host", None),
+        ("unconfigured", "upload_link", "storage_unconfigured", None),
+        ("signature", "upload_link", "signed_url", None),
+        ("storage", "upload", "storage_http", 403),
+        ("start", "start", "invalid_response", None),
+        ("timeout", "progress", "timeout", None),
+        ("failed", "progress", "job_failed", None),
+        ("deleted", "progress", "job_deleted", None),
+        ("not_started", None, None, None),
+        ("partial_failure", "progress", "partial_failure", None),
+        ("badexport", "exports", "export_failed", None),
+        ("stale", "exports", "stale_export", None),
+        ("download", "download_link", "storage_host", None),
+        ("audio", "audio", "invalid_audio", None),
+        ("success", None, None, None),
+    ],
+)
+async def test_wall_pushup_diagnostic_boundaries(case, stage, reason, status, lesson, caplog):
+    calls = []
+    progress = exports = 0
+    private = "private-content"
+
+    def handle(req):
+        nonlocal progress, exports
+        path = req.url.path
+        calls.append((req.method, path))
+        if "sig" in req.url.params:
+            assert "api-subscription-key" not in req.headers
+            if req.method == "PUT":
+                assert req.content == lesson
+                assert req.headers["x-ms-blob-type"] == "BlockBlob"
+                return httpx.Response(403 if case == "storage" else 201, content=private.encode())
+            return httpx.Response(200, content=b"bad" if case == "audio" else lesson)
+        assert req.headers["api-subscription-key"] == "fake-test"
+        if path == "/dubbing/jobs":
+            if stage == "create" and status:
+                return httpx.Response(status, json={"error": private, "url": URL})
+            if case == "malformed":
+                return httpx.Response(200, content=private.encode())
+            url = URL
+            if case in ("wronghost", "unconfigured"):
+                url = URL.replace("api.sarvam.ai", "other.blob.core.windows.net")
+            if case == "signature":
+                url = URL.split("?")[0]
+            data = dict(job_id=JOB, upload_url=url, processing_started=False)
+            if case != "cloning":
+                data["voice_cloning"] = False
+        elif path.endswith("/start"):
+            data = dict(job_id=JOB, status="invalid" if case == "start" else "processing")
+        elif path.endswith("/live-status"):
+            progress += 1
+            if case == "timeout":
+                raise httpx.ReadTimeout(private)
+            if case in ("failed", "partial_failure", "deleted"):
+                state = case
+            elif case == "not_started":
+                state = ("not_started", "queued", "in_progress", "completed")[progress - 1]
+            else:
+                state = "in_progress" if progress == 1 else "completed"
+            data = dict(job_id=JOB, status=state, error_message=private)
+        else:
+            assert path.endswith("/export-status")
+            exports += 1
+            url = f"https://api.sarvam.ai/dubbing/exports/{JOB}/hi-IN/audio?sig=private"
+            if case == "download":
+                url = url.replace("api.sarvam.ai", "untrusted.example")
+            state = (
+                "failed" if case == "badexport" else ("pending" if exports == 1 else "completed")
+            )
+            data = dict(
+                exports=[
+                    dict(
+                        target_language="hi-IN",
+                        export_type="audio",
+                        status=state,
+                        is_stale=case == "stale",
+                        download_url=url,
+                    )
+                ]
+            )
+        return httpx.Response(200, json=dict(status="success", data=data, message=private))
+
+    jobs, c = client(handle)
+    if case == "unconfigured":
+        jobs.gateways["dub"].host = ""
+    async with c:
+        path = "/api/academy/dub"
+        body = {"lesson": "press", "target": "hi-IN"}
+        assert (await c.post(path, json=body)).status_code == 202
+        await jobs.active[TOKEN].task
+        result = await c.get("/api/jobs/status")
+        assert result.headers["cache-control"] == "no-store"
+        public = result.text + caplog.text
+        for secret in (private, "sig=", "fake-test", "blob.core", JOB, "untrusted.example"):
+            assert secret not in public
+        media = await c.get("/api/jobs/audio")
+        if case in ("success", "not_started"):
+            assert result.json()["state"] == "completed"
+            assert "diagnostic" not in result.json()
+            assert media.content == lesson and exports == 2
+            assert progress == (4 if case == "not_started" else 2)
+        else:
+            assert result.json()["diagnostic"] == {"stage": stage, "code": reason, "http": status}
+            assert media.status_code == 404
+        assert (await c.delete("/api/jobs")).status_code == 204
+        assert (await c.post(path, json=body)).status_code == 429
+        assert calls.count(("POST", "/dubbing/jobs")) == 1
+        assert calls.count(("POST", f"/dubbing/jobs/{JOB}/start")) <= 1
+        if case in ("deleted", "not_started"):
+            assert calls.count(("POST", f"/dubbing/jobs/{JOB}/start")) == 1
+            assert sum(method == "PUT" for method, _ in calls) == 1
+        if case == "deleted":
+            assert progress == 1 and exports == 0
+        if stage in ("create", "upload_link"):
+            assert len(calls) == 1
+        if stage == "download_link":
+            assert not any("exports/" in path for _, path in calls)
+
+
+async def test_local_dub_readiness_no_network_and_no_host_disclosure(lesson):
+    calls = []
+
+    def unexpected(req):
+        calls.append(req)
+        raise AssertionError
+
+    jobs, c = client(unexpected)
+    async with c:
+        for host, label in [(HOST, "pinned"), ("", "sarvam-only"), ("host.invalid", "invalid")]:
+            jobs.gateways["dub"].host = host
+            health = await c.get("/api/health")
+            assert health.headers["x-repsense-dubbing"] == label
+            if host:
+                assert host not in str(health.headers) + health.text
+        assert (await c.post("/api/academy/dub", json=DUB)).status_code == 403
+        assert jobs.limits["dub"].total == 0
+        assert not calls

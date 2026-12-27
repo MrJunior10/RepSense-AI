@@ -20,15 +20,11 @@ class Language(StrEnum):
     Odia = "or"
 
 
-class CoachRequest(BaseModel):
+class Question(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
     question: str = Field(min_length=1, max_length=500)
-    language: Language
-    # A stale client that saw mock mode can never trigger a paid call.
-    mode: Mode = "mock"
 
-    @field_validator("question")
+    @field_validator("question", "answer", check_fields=False)
     @classmethod
     def validate_text(cls, value: str) -> str:
         if any(not char.isprintable() and char not in "\n\r\t\u200c\u200d" for char in value):
@@ -36,6 +32,21 @@ class CoachRequest(BaseModel):
         if not any(char.isalnum() for char in value):
             raise ValueError("Please include text")
         return value
+
+
+class Exchange(Question):
+    """Completed pairs only. Provider roles are assigned exclusively on the server."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    answer: str = Field(min_length=1, max_length=4000)
+
+
+class CoachRequest(Question):
+    language: Language
+    # A stale client that saw mock mode can never trigger a paid call.
+    mode: Mode = "mock"
+
+    history: list[Exchange] = Field(default_factory=list, max_length=4)
 
 
 class SessionTotals(BaseModel):

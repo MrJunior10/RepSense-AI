@@ -1,12 +1,21 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import App from "../App";
 import { key } from "./journal";
 import { notesKey } from "./Reflections";
 
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function () {
+    this.open = false;
+  };
+});
 test("request counts are explicit and safety guidance cannot become a plan change", async () => {
   const request = await start();
   expect(request).toHaveBeenCalledTimes(1);
+  click("Settings & Privacy");
   fireEvent.click(screen.getByText("Request counts"));
   const counter = { attempts: 0, ceiling: null, per_minute: 3 };
   request.mockResolvedValueOnce(
@@ -18,6 +27,7 @@ test("request counts are explicit and safety guidance cannot become a plan chang
   click("Check counts");
   await screen.findByText("Search 0 · Adapt 0 · Dictate 0");
   expect(request.mock.calls[1]?.[0]).toBe("/api/features/usage");
+  click("Workout Planner");
   click("Adapt workout");
   change("What would you like to change?", "I feel dizzy");
   request.mockResolvedValueOnce(
@@ -30,6 +40,7 @@ test("request counts are explicit and safety guidance cannot become a plan chang
 
 afterEach(() => {
   cleanup();
+  history.replaceState(null, "", "/");
   localStorage.removeItem(key);
   localStorage.removeItem(notesKey);
   vi.unstubAllGlobals();
@@ -37,12 +48,12 @@ afterEach(() => {
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const change = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
-async function start(page = "My week") {
+async function start(page = "Workout Planner") {
   const request = vi.fn().mockResolvedValueOnce(Response.json({ mode: "mock", status: "ok" }));
   vi.stubGlobal("fetch", request);
   render(<App />);
   await screen.findByText("Mock mode");
-  if (page !== "My week")
+  if (page !== "Workout Planner")
     request.mockResolvedValueOnce(
       Response.json({
         mode: "mock",
@@ -53,21 +64,21 @@ async function start(page = "My week") {
   click(page);
   return request;
 }
-test.each(["My week", "AI Coach"])(
+test.each(["Workout Planner", "AI Coach"])(
   "discovery from %s requires review before a swap",
   async (page) => {
     const request = await start(page);
     if (page === "AI Coach") await screen.findByText("Try sample transcript");
-    click("Find exercises");
+    click("Exercise Library");
     click("Alternatives to push-ups");
     request.mockResolvedValueOnce(Response.json({ mode: "mock", results: ["reach"] }));
     click("Search library");
-    await screen.findByText("Forward reach");
+    await screen.findByText("Search results");
     click("Replace Shoulder roll with Forward reach");
-    expect(screen.getByText(/across My week/)).toBeTruthy();
+    expect(screen.getByText(/across Workout Planner/)).toBeTruthy();
     expect(localStorage.getItem(key)).toBeNull();
     click("Apply change");
-    if (page === "AI Coach") click("My week");
+    click("Back to workout");
     expect(screen.getByText("Forward reach")).toBeTruthy();
     expect(request.mock.calls.at(-1)?.[0]).toBe("/api/exercises/search");
     expect(JSON.parse(request.mock.calls.at(-1)?.[1].body)).not.toHaveProperty("log");
@@ -75,7 +86,7 @@ test.each(["My week", "AI Coach"])(
 );
 test("ineligible response cannot replace a movement", async () => {
   const request = await start();
-  click("Find exercises");
+  click("Exercise Library");
   click("Short home workouts");
   request.mockResolvedValueOnce(Response.json({ mode: "mock", results: ["hammer"] }));
   click("Search library");
@@ -84,8 +95,10 @@ test("ineligible response cannot replace a movement", async () => {
 });
 test("decision previews, recovery, undo and uncertainty preserve the saved template", async () => {
   const request = await start();
+  click("Settings & Privacy");
   click("Save on this browser");
   const before = localStorage.getItem(key);
+  click("Workout Planner");
   click("Adapt workout");
   click("I need a recovery day");
   request.mockResolvedValueOnce(
@@ -126,6 +139,7 @@ test("equipment removal updates the plan only after confirmation", async () => {
   click("Edit preferences");
   change("Equipment", "dumbbells");
   click("Apply locally");
+  click("Confirm");
   click("Adapt workout");
   click("I don't have dumbbells");
   request.mockResolvedValueOnce(
@@ -138,7 +152,7 @@ test("equipment removal updates the plan only after confirmation", async () => {
   expect(screen.queryByText("Dumbbell curl")).toBeNull();
 });
 test("editable mock voice and typed notes need confirmation, separate persistence and deletion", async () => {
-  const req = await start("Journal");
+  const req = await start("Fitness Journal");
   await screen.findByText("Try sample reflection");
   change("Workout notes", "My own note");
   req.mockResolvedValueOnce(Response.json({ mode: "mock", language: "en", text: "Sample squats" }));
@@ -162,7 +176,8 @@ test("editable mock voice and typed notes need confirmation, separate persistenc
   ]);
   expect(req.mock.calls[2]?.[1].body).toBe(JSON.stringify({ mode: "mock" }));
   cleanup();
-  await start("Journal");
+  history.replaceState(null, "", "/");
+  await start("Fitness Journal");
   await screen.findByText("My reviewed note");
   click("Delete reflection 1");
   click("Confirm deletion");
@@ -173,6 +188,33 @@ test("editable mock voice and typed notes need confirmation, separate persistenc
   click("Clear journal");
   click("Confirm removal");
   expect(localStorage.getItem(notesKey)).toBeNull();
-  click("My week");
+  click("Workout Planner");
   expect(screen.getByText("0 / 3 done")).toBeTruthy();
+});
+
+test("local catalog filters work without a server query and preserve the reflection draft", async () => {
+  const req = await start("Fitness Journal");
+  await screen.findByText("Try sample reflection");
+  change("Workout notes", "Unfinished reflection");
+  click("Exercise Library");
+  expect(location.hash).toBe("#exercise-library");
+  change("Equipment filter", "dumbbells");
+  change("Experience level", "regular");
+  change("Muscle group", "forearms and biceps");
+  expect(screen.getByText("Hammer curl")).toBeTruthy();
+  expect(screen.queryByText("Heel raise")).toBeNull();
+  expect(screen.queryByRole("button", { name: /with Hammer curl/ })).toBeNull();
+  expect(req).toHaveBeenCalledTimes(2);
+  click("Reset library");
+  click("Learn Heel raise in Academy");
+  expect(screen.getByLabelText("Original English narration").getAttribute("src")).toBe(
+    "/api/academy/source/heel",
+  );
+  click("Fitness Journal");
+  expect(screen.getByDisplayValue("Unfinished reflection")).toBeTruthy();
+  click("Settings & Privacy");
+  click("Clear journal");
+  click("Confirm");
+  click("Fitness Journal");
+  expect(screen.queryByDisplayValue("Unfinished reflection")).toBeNull();
 });

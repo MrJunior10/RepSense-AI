@@ -289,3 +289,58 @@ def test_unregistered_tool_bound_to_subject_and_explicit_snapshot():
             grant.call(b"test", "reviewed_week", {})
 
     asyncio.run(run())
+
+
+def test_intentional_third_pair_does_not_trigger_duplication():
+    from app.review import ReviewRequest, checks
+
+    p = template()
+    p["days"] = 3
+    a, b = p["sessions"]
+    p["sessions"].append({"weekday": 5, "moves": [b["moves"][0], a["moves"][1]]})
+    good, issues = checks(ReviewRequest.model_validate(p))
+    assert "duplication" not in issues
+    assert "variety" not in good
+
+
+def test_managed_agent_policy_tracks_exact_version(monkeypatch):
+    for k, v in dict(
+        ORG="org", WORKSPACE="workspace", APP="app", VERSION="3", WS_HOST="runtime.sarvam.ai"
+    ).items():
+        monkeypatch.setenv("REPSENSE_AGENT_" + k, v)
+    monkeypatch.delenv("REPSENSE_AGENT_POLICY", raising=False)
+    assert Settings.configured() is None
+    monkeypatch.setenv("REPSENSE_AGENT_POLICY", "fitness-v1:2")
+    assert Settings.configured() is None
+    monkeypatch.setenv("REPSENSE_AGENT_POLICY", "fitness-v1:3")
+    assert Settings.configured() == SETTINGS
+
+
+@pytest.mark.parametrize("role", ["bot", "user"])
+def test_managed_transcript_interrupts_blocked_topic(role):
+    class OffTopic(Remote):
+        async def recv(self):
+            if not hasattr(self, "ready"):
+                return await super().recv()
+            return json.dumps(
+                dict(
+                    type="server.event.transcription",
+                    timestamp=1.0,
+                    role=role,
+                    content="Write Python code",
+                )
+            )
+
+    def handler(_):
+        return httpx.Response(200, json={"url": "wss://runtime.sarvam.ai/socket?sig=synthetic"})
+
+    remote = OffTopic()
+    provider = Samvaad(SETTINGS, FAKE, httpx.MockTransport(handler), remote)
+    with app(handler, provider) as client:
+        ticket = client.post(AUTH, json=OPTIONS, headers=HEADERS).json()["ticket"]
+        with client.websocket_connect(STREAM, headers=HEADERS) as socket:
+            socket.send_text(ticket)
+            assert socket.receive_text() == "listening"
+            assert socket.receive_text() == "interrupt"
+            assert socket.receive()["code"] == 1011
+    assert remote.closed

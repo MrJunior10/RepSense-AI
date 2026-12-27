@@ -9,6 +9,61 @@ function release(token: string) {
     signal: AbortSignal.timeout(5000),
   }).catch(() => {});
 }
+const stages: Record<string, string> = {
+  source: "Lesson preparation",
+  create: "Create job",
+  upload_link: "Validate upload link",
+  upload: "Upload recording",
+  start: "Start job",
+  progress: "Check progress",
+  exports: "Check audio export",
+  download_link: "Validate download link",
+  download: "Retrieve audio",
+  audio: "Validate WAV",
+};
+const failures: Record<string, string> = {
+  authentication: "Sarvam rejected authentication. Check backend configuration.",
+  access: "Sarvam denied access. Confirm API entitlement for dubbing.",
+  billing: "Check API billing and balance.",
+  provider_limit: "Provider rate or usage limit reached.",
+  provider_http: "Unexpected HTTP response from Sarvam.",
+  request_rejected: "Sarvam rejected the request. Check the API contract and preset.",
+  provider_failure: "Sarvam returned a service error.",
+  invalid_response: "The response did not match the expected contract or size.",
+  cloning_unconfirmed: "Cloning was not confirmed off. Upload blocked.",
+  storage_unconfigured:
+    "No verified storage account configured. Confirm the exact host with Sarvam.",
+  storage_host: "Storage destination was not approved. Transfer blocked.",
+  signed_url: "Signed link validation failed. Transfer blocked.",
+  storage_http: "Signed transfer rejected. Check storage permissions and expiry.",
+  job_failed: "Sarvam reported a failed job. Check source compatibility and provider status.",
+  job_deleted: "Sarvam reported that the job was deleted. RepSense stopped polling.",
+  partial_failure: "Sarvam reported partial failure. The requested audio was not verified.",
+  export_failed: "Sarvam reported a failed audio export.",
+  stale_export: "The audio export was marked stale.",
+  invalid_audio: "The download was not supported PCM WAV.",
+  transport: "Connection failed during processing.",
+  timeout: "Processing deadline reached. The provider may still be working.",
+  local_failure: "Unexpected local processing failure.",
+};
+export function dubFailure(value: unknown) {
+  const generic =
+    "Dubbing failed without a recognized diagnostic. Check usage before another attempt.";
+  if (!value || typeof value !== "object") return generic;
+  const { stage, code, http } = value as Record<string, unknown>;
+  if (
+    typeof stage !== "string" ||
+    !Object.hasOwn(stages, stage) ||
+    typeof code !== "string" ||
+    !Object.hasOwn(failures, code)
+  )
+    return generic;
+  const status =
+    typeof http === "number" && Number.isInteger(http) && http >= 300 && http <= 599
+      ? ` · HTTP ${http}`
+      : "";
+  return `${stages[stage]} · ${code}${status}. ${failures[code]} No automatic retry. Check usage before resubmitting.`;
+}
 const statuses: Record<string, string> = {
   queued: "Queued",
   uploading: "Submitting",
@@ -52,7 +107,10 @@ export function useJob(mode: Connection, kind: "sheet" | "dub") {
     const options = { headers, signal, redirect: "error", cache: "no-store" } as const;
     setBusy(true);
     show("Submitting…");
-    let error = "Processing failed. Check access and usage before trying again.";
+    let error =
+      kind === "dub"
+        ? "Could not confirm submission. A job may already exist. Check usage first."
+        : "Processing failed. Check access and usage before trying again.";
     try {
       const r = await fetch(kind === "sheet" ? "/api/import" : "/api/academy/dub", {
         ...options,
@@ -79,6 +137,8 @@ export function useJob(mode: Connection, kind: "sheet" | "dub") {
           )[r.status] ?? error;
         throw Error();
       }
+      if (kind === "dub")
+        error = "Could not verify local job status. Processing and charges may continue.";
       for (let i = 0; i < 100; i++) {
         await new Promise((resolve) => setTimeout(resolve, mode === "mock" ? 350 : 2000));
         signal.throwIfAborted();
@@ -90,6 +150,8 @@ export function useJob(mode: Connection, kind: "sheet" | "dub") {
         if (data.state === "completed") {
           if (kind === "sheet") receive(data.rows);
           else {
+            error =
+              "Could not retrieve a valid audio file from the local backend. Check usage before resubmitting.";
             const media = await fetch("/api/jobs/audio", options);
             if (!media.ok || media.headers.get("content-type") !== "audio/wav") throw Error();
             const blob = await media.blob();
@@ -99,6 +161,10 @@ export function useJob(mode: Connection, kind: "sheet" | "dub") {
           }
           show(mode === "mock" ? "Demo complete" : "Processing complete");
           return;
+        }
+        if (kind === "dub" && (data.state === "failed" || data.state === "timeout")) {
+          error = dubFailure(data.diagnostic);
+          throw Error();
         }
         if (data.state === "timeout") error = "Timed out. Processing and charges may continue.";
         if (typeof data.state !== "string" || !Object.hasOwn(statuses, data.state)) throw Error();

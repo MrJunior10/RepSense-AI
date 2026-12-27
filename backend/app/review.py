@@ -115,6 +115,11 @@ def checks(p: ReviewRequest):
         if b - a < 2:
             issues.setdefault("recovery", f"{weekdays[a]} and {weekdays[b % 7]}")
             good.discard("spacing")
+    # The third template session deliberately combines the first two pairs.
+    planned_mix = p.days == 3 and [m.exercise for m in p.sessions[2].moves] == [
+        p.sessions[1].moves[0].exercise,
+        p.sessions[0].moves[1].exercise,
+    ]
     seen = set()
     for s in p.sessions:
         day = weekdays[s.weekday]
@@ -127,7 +132,8 @@ def checks(p: ReviewRequest):
             at = f"{day} · {info['name']}"
             regions.add(info["region"])
             if m.exercise in seen:
-                issues.setdefault("duplication", at)
+                if not (planned_mix and s is p.sessions[2]):
+                    issues.setdefault("duplication", at)
                 good.discard("variety")
             seen.add(m.exercise)
             if info["equipment"] not in ("none", p.equipment):
@@ -164,12 +170,17 @@ def report(p: ReviewRequest, review: Assessment):
     # Only time and workload are judgment calls. Never suppress local findings.
     if set(review.concerns) - issues.keys() - {"time", "volume"}:
         raise ValueError("Unsupported finding")
+    # A reviewer can suggest checking pace or load without asserting an overrun.
+    judgment = {
+        "time": "Reviewer suggests checking the time budget.",
+        "volume": "Reviewer suggests checking the workload.",
+    }
     order = list(dict.fromkeys([*review.concerns, *sorted(issues)]))
     positives = sorted(good, key=lambda k: (k != review.strength, k))[:2]
     return Report(
         mode=p.mode,
         strengths=[STRENGTHS[k] for k in positives],
-        issues=[f"{ISSUES[k][0]} {issues.get(k, 'Reviewer judgment')}" for k in order],
+        issues=[f"{ISSUES[k][0]} {issues[k]}" if k in issues else judgment[k] for k in order],
         suggestions=[PRIORITIES[review.priority], *[ISSUES[k][1] for k in order]],
     )
 
@@ -201,7 +212,7 @@ class Gemma:
                         "Independently review this repeating weekly exercise plan. Return only JSON. Choose the strongest supported strength, "
                         "rank unique concerns, and select one coaching priority considering goal, movement mix and setup. "
                         "Check required equipment vs available, beginner vs regular level, time including breaks and warm up, "
-                        "possible excess volume, exact repeated exercise IDs (even intentional), consecutive days including Sunday-Monday, "
+                        "possible excess volume, unplanned duplicate IDs (session three intentionally reuses session two move one and session one move two), consecutive days including Sunday-Monday, "
                         "and missing instructions. Weekdays 0 Monday to 6 Sunday. Rest is seconds between sets. "
                         "sheetCue false means missing sheet cue, null means catalog-only where unspecified rest is normal. "
                         "Balance means both regions each day, variety means no repeats, spacing means no consecutive days. "

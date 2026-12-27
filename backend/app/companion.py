@@ -17,6 +17,8 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from pydantic import BaseModel, ConfigDict, SecretStr
 from websockets.asyncio.client import connect
 
+from .coach_policy import blocked
+
 SECONDS = 45
 ORIGINS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
 RUNTIME = "https://apps.sarvam.ai/api/app-runtime"
@@ -54,6 +56,7 @@ class Settings:
             all(ID.fullmatch(v) for v in ids)
             and re.fullmatch(r"[1-9][0-9]{0,6}", version)
             and HOST.fullmatch(host)
+            and os.getenv("REPSENSE_AGENT_POLICY") == f"fitness-v1:{version}"
         ):
             return cls(*ids, int(version), host)
         return None
@@ -188,6 +191,12 @@ class Samvaad:
                         await ws.send_text("listening")
                     elif kind == sdk.ServerMsgType.USER_INTERRUPT:
                         await ws.send_text("interrupt")
+                    elif kind == sdk.ServerMsgType.TRANSCRIPTION:
+                        # Best effort only. A transcript can arrive after audio.
+                        transcript = sdk.ServerTranscriptMsg.model_validate(data)
+                        if len(transcript.content) > 4000 or blocked(transcript.content):
+                            await ws.send_text("interrupt")
+                            raise ValueError
                     elif kind == sdk.ServerMsgType.TOOL_CALL:
                         raise ValueError
                     elif kind == sdk.ServerMsgType.AUDIO_CHUNK:

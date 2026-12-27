@@ -11,11 +11,19 @@ type Props = {
   language: Language;
   player?: Player;
   journal?: boolean;
+  onCapture?: (active: boolean) => void;
   onText: (text: string) => void;
 };
 type State = "idle" | "permission" | "recording" | "review" | "transcribing";
 
-export function VoiceInput({ config, language, onText, player, journal = false }: Props) {
+export function VoiceInput({
+  config,
+  language,
+  onText,
+  player,
+  onCapture,
+  journal = false,
+}: Props) {
   const [state, setState] = useState<State>("idle");
   const [ms, time] = useState(0);
   const [sample, setSample] = useState("pause");
@@ -49,6 +57,10 @@ export function VoiceInput({ config, language, onText, player, journal = false }
       cancel();
     };
   }, [cancel]);
+  useEffect(() => {
+    onCapture?.(state !== "idle");
+    return () => onCapture?.(false);
+  }, [state, onCapture]);
   const mock = config.mode === "mock";
   function begin() {
     if (mock || state !== "idle" || document.hidden) return;

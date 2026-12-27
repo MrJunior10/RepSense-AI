@@ -10,6 +10,7 @@ export class Player {
   private active: Job | null = null;
   private pending: Job | null = null;
   private request: AbortController | null = null;
+  private blockedTone: Blob | null = null;
   private audio: HTMLAudioElement | null = null;
   private url: string | null = null;
   private cache = new Map<string, Blob>();
@@ -55,6 +56,7 @@ export class Player {
     this.active = null;
   }
   stop() {
+    this.blockedTone = null;
     this.pending = null;
     this.clear();
     this.report("", false);
@@ -116,10 +118,14 @@ export class Player {
       else this.report(message, false);
     };
     this.report(mode === "live" ? "Preparing Bulbul audio…" : "Preparing mock tone…", true);
+    let tone: Blob | null = null;
     try {
       const blob =
-        this.cache.get(key) ?? (await synthesize(this.config, this.language, job.text, signal));
+        (!job.generic && this.blockedTone) ||
+        (this.cache.get(key) ?? (await synthesize(this.config, this.language, job.text, signal)));
       if (signal.aborted) return;
+      this.blockedTone = null;
+      if (mode === "mock" && !job.generic) tone = blob;
       if (document.hidden || (job.generic && performance.now() - job.at > 6000)) {
         done();
         return;
@@ -137,6 +143,14 @@ export class Player {
       if (!signal.aborted)
         this.report(mode === "live" ? "Speaking · Bulbul" : "Playing mock tone", true);
     } catch (e) {
+      if (signal.aborted) return;
+      if (tone && e instanceof Error && e.name === "NotAllowedError") {
+        this.blockedTone = tone;
+        done(
+          "Playback blocked. Press Play mock tone again to play the prepared test sound. Check site sound permissions if it stays blocked.",
+        );
+        return;
+      }
       done(
         e instanceof Error && e.name === "NotAllowedError"
           ? "Playback blocked by browser. Allow sound or use the visual cues."
