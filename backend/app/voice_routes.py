@@ -7,7 +7,15 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from .models import Language, Mode
-from .voice import SampleRequest, SpeechRequest, VoiceError, VoiceProvider, validate_wav
+from .voice import (
+    MAX_CLIP,
+    RATE,
+    SampleRequest,
+    SpeechRequest,
+    VoiceError,
+    VoiceProvider,
+    validate_wav,
+)
 
 if TYPE_CHECKING:
     from .main import RateLimit
@@ -20,6 +28,16 @@ def allowance(name: str, default: int) -> int:
     return int(value)
 
 
+def setting(suffix: str, default: int, minimum: int, maximum: int) -> int:
+    name = "REPSENSE_DISCUSSION_" + suffix
+    value = os.getenv(name, str(default))
+    if not (
+        value.isascii() and value.isdigit() and len(value) <= 3 and minimum <= int(value) <= maximum
+    ):
+        raise RuntimeError(f"{name} must be between {minimum} and {maximum}.")
+    return int(value)
+
+
 def register_voice(
     api: FastAPI,
     mode: Mode,
@@ -27,7 +45,17 @@ def register_voice(
     llm: "RateLimit",
     budget: type["RateLimit"],
 ):
-    stt = budget(4, allowance("REPSENSE_STT_LIMIT", 12))
+    discussion = (
+        {
+            "turns": setting("TURNS", 8, 1, 12),
+            "seconds": setting("SECONDS", 300, 60, 600),
+            "silence": setting("SILENCE", 25, 15, 45),
+            "phrase": setting("PHRASE", 10, 6, 12),
+        }
+        if mode == "live" and voice
+        else None
+    )
+    stt = budget(setting("RPM", 6, 1, 8) if discussion else 4, allowance("REPSENSE_STT_LIMIT", 12))
     tts = budget(8, allowance("REPSENSE_TTS_LIMIT", 24))
     if voice and voice.mode != mode:
         raise RuntimeError("Voice and coach modes must agree.")
@@ -56,6 +84,7 @@ def register_voice(
     async def status():
         return {
             "enabled": voice is not None,
+            **({"discussion": discussion} if discussion else {}),
             "mode": mode,
             "settings": voice.settings if voice else None,
             "attempts": {"stt": stt.total, "tts": tts.total, "llm": llm.total},
@@ -68,6 +97,7 @@ def register_voice(
         result = await service.transcribe(body.language, None, body.sample)
         return {"transcript": result.transcript, "mode": mode, "language": body.language}
 
+    @api.post("/api/voice/discussion")
     @api.post("/api/voice/transcribe")
     async def transcribe(
         request: Request,
@@ -77,11 +107,13 @@ def register_voice(
         service = require(expected)
         if mode != "live":
             raise HTTPException(409, "Use mock samples.")
+        extended = discussion and request.scope["path"] == "/api/voice/discussion"
+        maximum = 44 + RATE * 2 * discussion["phrase"] if extended else MAX_CLIP
         try:
-            clip = validate_wav(await request.body(), recording=True)
+            clip = validate_wav(await request.body(), recording=True, clip_limit=maximum)
         except (ValueError, OSError):
             raise HTTPException(
-                422, "Send a mono 16 kHz PCM WAV clip of 0.2 to 6 seconds."
+                422, "Send a mono 16 kHz PCM WAV within the displayed duration limit."
             ) from None
         stt.acquire()
         try:

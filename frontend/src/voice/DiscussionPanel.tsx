@@ -1,6 +1,7 @@
-import { AudioLines, MicOff, Square } from "lucide-react";
+import { MicOff, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Exchange, Language } from "../api";
+import { CoachOrb } from "../CoachOrb";
 import type { Config } from "./api";
 import { Discussion, initial } from "./discussion";
 import "./discussion.css";
@@ -34,6 +35,7 @@ export function DiscussionPanel({
   const primary = useRef<HTMLButtonElement>(null);
   const launch = useRef<HTMLButtonElement>(null);
   const { state, question, remaining, completed, message } = view;
+  const limits = config.discussion ?? { phrase: 6, turns: 4, seconds: 120, silence: 15 };
   const mock = config.mode === "mock";
   const active = !["Idle", "Error", "Ended"].includes(state);
   const speaking = state === "Speaking" || state === "Playing tone";
@@ -82,39 +84,31 @@ export function DiscussionPanel({
   return (
     <section aria-label="Voice discussion" className="discussion">
       <div className="discussion-head">
-        <span
-          aria-hidden="true"
-          className={speaking || state === "Listening" ? "orb engaged" : "orb"}
-        >
-          <AudioLines size={23} />
-        </span>
+        <div className="orb-stage">
+          <CoachOrb state={state} />
+        </div>
         <div>
           <strong role="status">
-            {active ? state : mock ? "Mock discussion" : "Hands-free discussion"}
+            {state === "Error"
+              ? "Discussion stopped"
+              : active
+                ? state
+                : mock
+                  ? "Mock discussion"
+                  : "Hands-free discussion"}
           </strong>
           <p className="notice">
             {active
-              ? `${mock ? "Demo · No mic" : state === "Listening" ? "Mic on · 6 s max" : state === "Requesting microphone" ? "Allow access to begin" : "Mic off"} · ${remaining} turns left`
+              ? `${mock ? "Demo · No mic" : state === "Listening" ? `Mic on · ${limits.phrase} s max` : state === "Requesting microphone" ? "Allow access to begin" : "Mic off"} · ${remaining} turns left`
               : mock
                 ? "English sample in · Test tone out"
                 : "Saaras → Sarvam 105B → Bulbul"}
           </p>
         </div>
-        {!active && (
-          <button
-            type="button"
-            className="primary"
-            ref={launch}
-            disabled={!consent || disabled}
-            onClick={start}
-          >
-            Start discussion
-          </button>
-        )}
       </div>
       {!active ? (
         <>
-          {message && <p role="status">{message}</p>}
+          {message && <p role={state === "Error" ? "alert" : "status"}>{message}</p>}
           <label className="discussion-consent">
             <input
               type="checkbox"
@@ -126,12 +120,25 @@ export function DiscussionPanel({
               }}
             />
             {mock
-              ? "Try the sample discussion without a microphone or credits."
+              ? "Try the sample discussion without a microphone or credits. Up to 4 turns in 2 minutes."
               : "I agree to automatically send detected speech, up to 4 recent exchanges and replies to Sarvam. Uses credits. Listening resumes after playback. Use a quiet space."}
           </label>
+
+          <button
+            type="button"
+            className="primary"
+            ref={launch}
+            disabled={!consent || disabled}
+            onClick={start}
+          >
+            Start discussion
+          </button>
+
           {!mock && (
             <p className="notice">
-              Up to 6 s per phrase · 4 turns including edits · 2 min · Stops after 15 s of silence
+              Up to {limits.phrase} s per phrase · {limits.turns} turns including edits ·{" "}
+              {limits.seconds} s total · Stops after {limits.silence} s of silence. Speech quotas
+              apply.
             </p>
           )}
         </>

@@ -61,10 +61,11 @@ test("live UI with simulated microphone gates consent, disconnects for speech an
       return Response.json({
         ...shared,
         enabled: true,
+        discussion: { turns: 8, seconds: 300, silence: 25, phrase: 10 },
         settings: { model: "bulbul:v4-flash", speaker: "shubh_enhi_ads" },
       });
     expect(track.enabled).toBe(false);
-    if (path === "/api/voice/transcribe")
+    if (path === "/api/voice/discussion")
       return Response.json({ ...shared, transcript: "Beginner exercise" });
     if (path === "/api/coach") return Response.json({ ...shared, answer: "Try a gentle walk." });
     if (path === "/api/voice/synthesize")
@@ -78,6 +79,7 @@ test("live UI with simulated microphone gates consent, disconnects for speech an
   await screen.findByText("Live · Sarvam 105B");
   fireEvent.click(screen.getByRole("button", { name: "AI Coach" }));
   const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Start discussion" });
+  fireEvent.change(screen.getByLabelText("Fitness question"), { target: { value: "old draft" } });
   expect(button.disabled).toBe(true);
   fireEvent.click(button);
   expect(getUserMedia).not.toHaveBeenCalled();
@@ -85,11 +87,14 @@ test("live UI with simulated microphone gates consent, disconnects for speech an
   expect(getUserMedia).not.toHaveBeenCalled();
   fireEvent.click(button);
   await screen.findByText("Listening");
+  expect(screen.queryByLabelText("Fitness question")).toBeNull();
+  expect(screen.queryByText("Quick prompts")).toBeNull();
+  expect(document.querySelector(".coach-orb")?.getAttribute("data-state")).toBe("Listening");
   expect(track.enabled).toBe(true);
   expect(getUserMedia).toHaveBeenCalledOnce();
   const receive = port.onmessage;
   act(() => {
-    for (const level of [1900, 3700, 1400, 4900, 3200, ...Array(17).fill(0)])
+    for (const level of [1900, 3700, 1400, 4900, 3200, ...Array(23).fill(0)])
       receive?.({ data: new Int16Array(640).fill(level).buffer });
   });
   await screen.findByText("Speaking");
@@ -105,13 +110,18 @@ test("live UI with simulated microphone gates consent, disconnects for speech an
   expect(track.enabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Overview" }));
   expect(track.stop).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "AI Coach" }));
+  await screen.findByText("Start discussion");
+  fireEvent.click(screen.getByText("Show text & manual voice"));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Fitness question").value).toBe("");
   expect(close).toHaveBeenCalledOnce();
   expect(port.onmessage).toBeNull();
   expect(fetch.mock.calls.map(([path]) => path)).toEqual([
     "/api/health",
     "/api/voice",
-    "/api/voice/transcribe",
+    "/api/voice/discussion",
     "/api/coach",
     "/api/voice/synthesize",
+    "/api/voice",
   ]);
 });

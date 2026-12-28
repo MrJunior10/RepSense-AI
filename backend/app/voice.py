@@ -16,6 +16,7 @@ from .models import Language, Mode
 
 RATE = 16_000
 MAX_CLIP = 44 + RATE * 2 * 6
+MAX_DISCUSSION = 44 + RATE * 2 * 12
 MAX_PLAYBACK = 44 + RATE * 2 * 90
 STT_MODEL = "saaras:v4"
 SPEAKERS = {
@@ -90,8 +91,8 @@ def wav(pcm: bytes) -> bytes:
     return out.getvalue()
 
 
-def validate_wav(data: bytes, *, recording: bool) -> bytes:
-    maximum = MAX_CLIP if recording else MAX_PLAYBACK
+def validate_wav(data: bytes, *, recording: bool, clip_limit: int = MAX_CLIP) -> bytes:
+    maximum = min(clip_limit, MAX_DISCUSSION) if recording else MAX_PLAYBACK
     if (
         len(data) > maximum
         or len(data) < 46

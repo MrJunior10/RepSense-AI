@@ -52,6 +52,7 @@ export class Discussion {
     audio = browserAudio(),
   ) {
     this.config = config;
+    this.view = { ...initial, remaining: config.discussion?.turns ?? initial.remaining };
     this.language = language;
     this.events = events;
     this.history = history.slice(-4);
@@ -63,6 +64,7 @@ export class Discussion {
     this.events.show(this.view);
   }
   private watch(ms: number, message: string) {
+    clearTimeout(this.watchdog);
     this.watchdog = setTimeout(() => this.end(message, true), ms);
   }
   private cancel() {
@@ -88,7 +90,13 @@ export class Discussion {
     if (!consent || this.view.state !== "Idle" || document.hidden) return;
     const live = this.config.mode === "live";
     this.update(live ? "Requesting microphone" : "Starting audio");
-    this.deadline = setTimeout(() => this.end("Two-minute limit reached."), 120000);
+    this.deadline = setTimeout(
+      () =>
+        this.end(
+          this.config.discussion ? "Discussion time limit reached." : "Two-minute limit reached.",
+        ),
+      (this.config.discussion?.seconds ?? 120) * 1000,
+    );
     this.watch(15000, "Audio setup timed out. Check permissions.");
     const { signal } = this.job;
     try {
@@ -100,14 +108,19 @@ export class Discussion {
   }
   private listen() {
     if (!this.view.remaining) {
-      this.end("Four turns used. Check usage before restarting.");
+      this.end(
+        this.config.discussion
+          ? "Turn limit reached. Check usage before restarting."
+          : "Four turns used. Check usage before restarting.",
+      );
       return;
     }
     this.cancel();
     const { signal } = this.job;
     const live = this.config.mode === "live";
     this.update(live ? "Listening" : "Awaiting sample");
-    this.watch(15000, "No utterance for 15 seconds. Discussion stopped.");
+    const silence = this.config.discussion?.silence ?? 15;
+    this.watch(silence * 1000, `No utterance for ${silence} seconds. Discussion stopped.`);
     if (live) {
       try {
         this.audio.listen(
@@ -116,6 +129,14 @@ export class Discussion {
           },
           (error) => {
             if (!signal.aborted) this.fail(error);
+          },
+          this.config.discussion?.phrase,
+          () => {
+            if (!signal.aborted && this.config.discussion)
+              this.watch(
+                (this.config.discussion.phrase + 2) * 1000,
+                "Utterance timed out. Nothing sent.",
+              );
           },
         );
       } catch (error) {
@@ -178,7 +199,7 @@ export class Discussion {
     try {
       if (input) {
         this.watch(19000, "Transcription timed out. Check usage.");
-        question = (await transcribe(config, lang, input, signal)).trim();
+        question = (await transcribe(config, lang, input, signal, true)).trim();
         if (signal.aborted) return;
         if (!/[\p{L}\p{N}]/u.test(question))
           throw new SpeechError("No usable words detected. Nothing sent to the coach.");

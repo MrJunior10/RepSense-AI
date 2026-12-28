@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Connection, Language, Mode } from "../api";
 
-export type Config = { mode: Mode; model: string; speaker: string };
+export type Limits = { turns: number; seconds: number; silence: number; phrase: number };
+export type Config = { discussion?: Limits; mode: Mode; model: string; speaker: string };
 export class SpeechError extends Error {}
 const messages: Record<number, string> = {
   402: "Speech credits exhausted. Use manual controls.",
@@ -56,7 +57,20 @@ async function discover(mode: Mode, signal: AbortSignal): Promise<Discovery> {
       : model === "mock" || speaker === "test-tone")
   )
     return unavailable("Unexpected voice settings. Check the backend version and reload.");
-  return { config: { mode, model, speaker }, message: "", retry: false };
+  const discussion: Limits | undefined = data.discussion;
+  const allowed = (n: number, min: number, max: number) =>
+    Number.isInteger(n) && n >= min && n <= max;
+  if (
+    discussion !== undefined &&
+    (!discussion ||
+      mode !== "live" ||
+      !allowed(discussion.turns, 1, 12) ||
+      !allowed(discussion.seconds, 60, 600) ||
+      !allowed(discussion.silence, 15, 45) ||
+      !allowed(discussion.phrase, 6, 12))
+  )
+    return unavailable("Unexpected discussion limits. Check the backend version.");
+  return { config: { mode, model, speaker, discussion }, message: "", retry: false };
 }
 
 export function useVoiceConfig(connection: Connection, visible: boolean) {
@@ -116,6 +130,7 @@ export async function transcribe(
   language: Language,
   input: Blob | string,
   signal: AbortSignal,
+  discussion = false,
 ): Promise<string> {
   const { mode } = config;
   if ((mode === "mock") !== (typeof input === "string"))
@@ -125,11 +140,16 @@ export async function transcribe(
       ? await post("/api/voice/sample", signal, JSON.stringify({ language, mode, sample: input }), {
           "Content-Type": "application/json",
         })
-      : await post("/api/voice/transcribe", signal, input, {
-          "Content-Type": "audio/wav",
-          "X-RepSense-Mode": mode,
-          "X-RepSense-Language": language,
-        });
+      : await post(
+          discussion && config.discussion ? "/api/voice/discussion" : "/api/voice/transcribe",
+          signal,
+          input,
+          {
+            "Content-Type": "audio/wav",
+            "X-RepSense-Mode": mode,
+            "X-RepSense-Language": language,
+          },
+        );
   const data = await response.json();
   if (
     data?.mode !== mode ||

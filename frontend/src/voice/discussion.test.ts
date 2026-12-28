@@ -37,7 +37,18 @@ test("overlong utterance rejected instead of sending a partial recording", () =>
   expect(() => detector.frame(frame(5000))).toThrow("Nothing sent");
 });
 
-function harness() {
+test("longer consented response tolerates a short pause and keeps a bounded tail", () => {
+  const onset = vi.fn();
+  const detector = new Endpoint(10, onset);
+  for (let i = 0; i < 210; i++)
+    expect(detector.frame(frame(i > 80 && i < 100 ? 0 : i % 2 ? 2200 : 7000))).toBeUndefined();
+  for (let i = 0; i < 21; i++) expect(detector.frame(frame())).toBeUndefined();
+  expect(detector.frame(frame())?.size).toBe(44 + 213 * 1280);
+  expect(onset).toHaveBeenCalledOnce();
+});
+
+function harness(discussion?: import("./api").Limits) {
+  let onset = () => {};
   let view = initial;
   const states: string[] = [];
   const saved: Exchange[] = [];
@@ -51,7 +62,7 @@ function harness() {
   });
   const stop = vi.fn(),
     close = vi.fn();
-  const config = { mode: "live" as const, model: "test", speaker: "test" };
+  const config = { mode: "live" as const, model: "test", speaker: "test", discussion };
   const session = new Discussion(
     config,
     "en",
@@ -69,14 +80,15 @@ function harness() {
       play,
       stop,
       close,
-      listen: (next) => {
+      listen: (next, _, __, started) => {
+        if (started) onset = started;
         capture = next;
       },
     },
   );
   const calls = vi.fn(async (path: string, _options: RequestInit) => {
     const common = { language: "en", mode: "live" };
-    if (path === "/api/voice/transcribe")
+    if (path === "/api/voice/transcribe" || path === "/api/voice/discussion")
       return Response.json({ ...common, transcript: "Squat form" });
     if (path === "/api/coach") return Response.json({ ...common, answer: "Move slowly." });
     if (path === "/api/voice/synthesize")
@@ -97,6 +109,9 @@ function harness() {
     saved,
     get view() {
       return view;
+    },
+    get onset() {
+      return onset;
     },
     get send() {
       return capture;
@@ -334,4 +349,19 @@ test("a full six seconds after a quiet lead-in fits the WAV contract", () => {
   for (let i = 0; i < 150; i++) endpoint.frame(frame(i % 2 ? 2100 : 4500));
   for (let i = 0; i < 15; i++) endpoint.frame(frame());
   expect(endpoint.frame(frame())?.size).toBe(192044);
+});
+
+test("late speech gets its phrase budget and a configured single turn stops after playback", async () => {
+  const h = harness({ phrase: 10, silence: 25, seconds: 300, turns: 1 });
+  await h.session.start(true);
+  await vi.advanceTimersByTimeAsync(24000);
+  h.onset();
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(h.view.state).toBe("Listening");
+  h.send(clip);
+  await flush();
+  expect(h.calls.mock.calls[0]?.[0]).toBe("/api/voice/discussion");
+  expect(h.calls).toHaveBeenCalledTimes(3);
+  expect(h.view.state).toBe("Ended");
+  expect(h.close).toHaveBeenCalledOnce();
 });

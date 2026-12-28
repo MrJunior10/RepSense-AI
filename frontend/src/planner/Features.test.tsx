@@ -198,6 +198,13 @@ test("local catalog filters work without a server query and preserve the reflect
   change("Workout notes", "Unfinished reflection");
   click("Exercise Library");
   expect(location.hash).toBe("#exercise-library");
+  const focus = screen.getByRole("button", { name: "Calves" });
+  fireEvent.click(focus);
+  expect((screen.getByLabelText("Muscle group") as HTMLSelectElement).value).toBe("calves");
+  expect(screen.getByText("Heel raise")).toBeTruthy();
+  expect(screen.queryByText("Hammer curl")).toBeNull();
+  fireEvent.click(focus);
+  expect(focus.getAttribute("aria-pressed")).toBe("false");
   change("Equipment filter", "dumbbells");
   change("Experience level", "regular");
   change("Muscle group", "forearms and biceps");

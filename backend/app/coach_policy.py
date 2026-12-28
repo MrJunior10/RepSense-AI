@@ -149,6 +149,51 @@ FOLLOW = re.compile(
 )
 
 
+# Match a complete, bounded response only after a safe fitness turn. A yes,
+# correction or unit in an otherwise unrelated sentence grants no permission.
+DECISIONS = phrases(
+    "you decide|you choose|you suggest|please suggest|i don't know|i don't know you suggest|i don't know you decide|i don't know please suggest|"
+    "i am not sure you decide|i m not sure|not sure|up to you|either|both|the first one|"
+    "the second one|that one|same as before|the earlier one|what about tomorrow|no preference|"
+    "you pick|whatever you suggest|aap batao|mujhe nahi pata aap batao|aap suggest karo|"
+    "आप बताइए|आप बताओ|मुझे नहीं पता आप बताइए|आप तय करें|आप suggest करो|"
+    "আপনি বলুন|আমি জানি না আপনি বলুন|তুমি বলো|আপনি ঠিক করুন|আপনি suggest করুন|"
+    "ami jani na tumi bolo|நீங்கள் சொல்லுங்கள்|మీరు చెప్పండి|तुम्ही सांगा|તમે કહો|"
+    "ನೀವು ಹೇಳಿ|നിങ്ങൾ പറയൂ|ਤੁਸੀਂ ਦੱਸੋ|ଆପଣ କୁହନ୍ତୁ"
+)
+DETAILS = set(
+    normalize(
+        "minute minutes mins min hour hours days mat mats chair bench band bands "
+        "morning mornings evening evenings home indoor indoors outside tomorrow "
+        "मिनट घंटे दिन मैट कुर्सी सुबह शाम घर মিনিট ঘণ্টা দিন ম্যাট চেয়ার সকাল সন্ধ্যা বাড়ি "
+        "நிமிடம் నిమిషాలు मिनिटे મિનિટ ನಿಮಿಷ മിനിറ്റ് ਮਿੰਟ ମିନିଟ"
+    ).split()
+)
+CONNECTORS = set(
+    normalize(
+        "yes yeah no actually sorry correction instead i mean meant have ve got don t only please "
+        "a an and the or is also but available can do make it not just about for prefer at "
+        "with without my to on in time per week every day five ten fifteen twenty thirty forty fifty sixty ninety half around "
+        "haan ha nahi mere paas aur hai hain bas ji ache amar kache ar "
+        "हाँ हां नहीं जी मेरे पास और है हैं में सिर्फ समय नहीं ही एक "
+        "হ্যাঁ না আছে আমার কাছে আর এবং শুধু সময় নেই একটা আমি "
+        "என்னிடம் உள்ளது నా దగ్గర ఉంది माझ्याकडे आहेत મારી પાસે છે ನನ್ನ ಬಳಿ ಇದೆ എനിക്ക് ഉണ്ട് "
+        "ਮੇਰੇ ਕੋਲ ਹਨ ମୋ ପାଖରେ ଅଛି"
+    ).split()
+)
+
+
+def follow_up(value: str) -> bool:
+    if FOLLOW.fullmatch(value) or value in DECISIONS:
+        return True
+    tokens = value.split()
+    return (
+        1 <= len(tokens) <= 22
+        and not DETAILS.isdisjoint(tokens)
+        and all(t in DETAILS or t in CONNECTORS or (t.isdecimal() and len(t) <= 3) for t in tokens)
+    )
+
+
 def blocked(text: str) -> str | None:
     value = normalize(text)
     if any(term in value for term in EMERGENCY):
@@ -170,7 +215,7 @@ def intent(text: str, context: bool) -> str:
     value = normalize(text)
     if FIT.search(value) or any(term in value for term in LOCAL):
         return "fitness"
-    if context and FOLLOW.fullmatch(value):
+    if context and follow_up(value):
         return "follow"
     return "clarify"
 
@@ -189,7 +234,7 @@ def prepare(body: CoachRequest) -> tuple[CoachRequest, str | None]:
     clean = []
     risk = None
     for pair in body.history:
-        kind = intent(pair.question, bool(clean))
+        kind = intent(pair.question, bool(clean) or intent(pair.answer, False) == "fitness")
         if kind in ("urgent", "safety"):
             risk = kind
         elif (
@@ -200,7 +245,7 @@ def prepare(body: CoachRequest) -> tuple[CoachRequest, str | None]:
     kind = intent(body.question, bool(clean))
     # Dropping a symptom report and answering the next exercise request as if
     # nothing happened could encourage resuming an unsafe activity.
-    if risk and (kind in ("follow", "fitness") or FOLLOW.fullmatch(normalize(body.question))):
+    if risk and (kind in ("follow", "fitness") or follow_up(normalize(body.question))):
         return body, fallback(risk, body.language)
     if kind in ("fitness", "follow"):
         return body.model_copy(update={"history": clean}), None

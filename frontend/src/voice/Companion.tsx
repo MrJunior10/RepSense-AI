@@ -82,6 +82,9 @@ export function Companion({
       <summary>
         <AudioLines size={18} /> Fitness companion · {mock ? "demo controls" : "Voice Agents"}
       </summary>
+      <div className="agent-channel" aria-hidden="true" data-open={active && !muted}>
+        <AudioLines size={50} strokeWidth={1.3} />
+      </div>
       <p>
         Talk through your schedule, ask about a movement or reflect on your week. Up to 45 seconds.
         No camera, plan changes or saved transcript in RepSense.
@@ -136,6 +139,7 @@ export function Companion({
       </p>
       {active && (
         <>
+          <progress aria-label="Session seconds remaining" max={45} value={remaining} />
           <strong>{remaining}s remaining</strong>
           {mock && (
             <p>

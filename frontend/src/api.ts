@@ -18,6 +18,7 @@ export type Connection = Mode | "checking" | "offline";
 
 export type DubReadiness = "off" | "sarvam-only" | "pinned" | "invalid" | "used";
 export type Features = {
+  tone?: boolean;
   review: boolean;
   companion: boolean;
   companionNotice: string;
@@ -34,6 +35,14 @@ export async function checkHealth(
   if (response.ok) {
     const data = await response.json();
     if (data?.status === "ok" && (data.mode === "mock" || data.mode === "live")) {
+      if (!signal.aborted && data.mode === "mock")
+        features?.({
+          review: false,
+          companion: false,
+          companionNotice: "",
+          dubbing: "off",
+          tone: response.headers?.get("X-RepSense-Academy") === "tone",
+        });
       if (!signal.aborted && data.mode === "live") {
         const agent = response.headers?.get("X-RepSense-Companion");
         const dub = response.headers?.get("X-RepSense-Dubbing");

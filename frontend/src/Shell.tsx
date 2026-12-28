@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { GoalRing } from "./ActivityArt";
 import { day, goals, monday, names, type useJournal } from "./planner/journal";
 import type { useNotes } from "./planner/Reflections";
 import { sessionPair } from "./planner/Review";
@@ -36,14 +37,16 @@ const groups = {
   System: { "Settings & Privacy": Settings },
 };
 type Pages<T> = T extends unknown ? keyof T : never;
-export type Page = Pages<(typeof groups)[keyof typeof groups]>;
+export type Page = "Welcome" | Pages<(typeof groups)[keyof typeof groups]>;
 const slug = (p: string) => `#${p.toLowerCase().replaceAll(" & ", " ").replaceAll(" ", "-")}`;
-function current() {
+function current(home: Page) {
+  if (!location.hash) return home;
+  if (location.hash === "#welcome") return "Welcome";
   const pages = Object.values(groups).flatMap(Object.keys) as Page[];
   return pages.find((p) => slug(p) === location.hash) ?? "Overview";
 }
-export function useRoute() {
-  const [page, set] = useState(current);
+export function useRoute(home: Page) {
+  const [page, set] = useState(() => current(home));
   const leaveGuard = useRef<(() => boolean) | null>(null);
   function navigate(next: Page) {
     if (next === page || leaveGuard.current?.() === false) return;
@@ -52,14 +55,14 @@ export function useRoute() {
   }
   useEffect(() => {
     function sync() {
-      const next = current();
+      const next = current(home);
       if (next !== page && leaveGuard.current?.() === false)
         history.replaceState(null, "", slug(page));
       else set(next);
     }
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
-  }, [page]);
+  }, [page, home]);
   return { page, navigate, leaveGuard };
 }
 
@@ -106,12 +109,17 @@ export function Shell({
     </nav>
   );
   const brand = (
-    <div className="brand flex items-center">
+    <button
+      type="button"
+      aria-label="RepSense home"
+      className="brand flex items-center"
+      onClick={() => navigate("Welcome")}
+    >
       <img src="/mark.svg" alt="" width="35" height="30" />
       <span>
         RepSense <em>AI</em>
       </span>
-    </div>
+    </button>
   );
   return (
     <div className={compact ? "shell compact" : "shell"}>
@@ -155,6 +163,13 @@ export function Shell({
             <Menu />
           </button>
           <strong>{page}</strong>
+          <span className="workspace-date">
+            {new Date().toLocaleDateString("en-IN", {
+              month: "short",
+              day: "numeric",
+              weekday: "short",
+            })}
+          </span>
           <div className="ml-auto flex items-center gap-4">{tools}</div>
         </div>
       </header>
@@ -200,6 +215,7 @@ export function Snapshot({
           </button>
         </div>
         <div className="stat">
+          <GoalRing done={week.length} target={prefs.days} />
           <b>
             {week.length} / {prefs.days}
           </b>{" "}
@@ -256,7 +272,7 @@ export function Snapshot({
           Open planner →
         </button>
       </section>
-      <section className="panel">
+      <section className="panel field-notes">
         <div className="week-row">
           <h2>
             <BookOpen />
@@ -282,7 +298,9 @@ export function Snapshot({
             </p>
           ))
         ) : (
-          <p>No reflections yet. Record what felt good and what you’d change.</p>
+          <p className="empty-note">
+            No reflections yet. Record what felt good and what you’d change.
+          </p>
         )}
         <button type="button" className="text-lime" onClick={() => navigate("Fitness Journal")}>
           Write a reflection →

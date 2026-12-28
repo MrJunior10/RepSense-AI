@@ -68,35 +68,6 @@
   color: #ffbbb3;
   margin-left: auto;
 }
-.orb {
-  border-radius: 50%;
-  width: 46px;
-  height: 46px;
-  color: var(--color-lime);
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle at 40% 30%, #556835, #252d1a 80%);
-  border: 1px solid #748b44;
-}
-.orb.engaged {
-  color: #192114;
-  background: var(--color-lime);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .orb.engaged {
-    animation: discussion-glow 1.6s ease-in-out infinite alternate;
-  }
-  @keyframes discussion-glow {
-    from {
-      box-shadow: 0 0 0 2px #baff3022;
-    }
-    to {
-      box-shadow:
-        0 0 0 7px #baff3019,
-        0 0 22px #baff3030;
-    }
-  }
-}
 @media (max-width: 680px) {
   .discussion {
     padding: 12px;

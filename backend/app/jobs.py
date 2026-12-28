@@ -12,8 +12,9 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import SecretStr
 
-from .academy import AZURE, Dub, DubError, Failure, render, source
+from .academy import AZURE, Dub, DubError, Failure, mock_preview_only, render, source
 from .sheets import EXTRACT, check, example, fixture, preview, validate_sheet
+from .voice import MockVoice, SpeechRequest
 
 API = "https://api.sarvam.ai"
 DOC = "/doc-ai/v1/job"
@@ -250,11 +251,23 @@ def register_jobs(api: FastAPI, jobs: Jobs):
             }
         return result
 
+    async def lesson_audio(name):
+        try:
+            return source(name)
+        except FileNotFoundError:
+            if jobs.mode != "mock" or not mock_preview_only():
+                raise
+            return await MockVoice().synthesize(
+                SpeechRequest(mode="mock", language="en", text="Test tone")
+            )
+
     @api.get("/api/academy/source/{lesson}")
     async def narration(lesson: Literal["heel", "press", "roll"]):
         try:
             return Response(
-                source(lesson), media_type="audio/wav", headers={"Cache-Control": "no-store"}
+                await lesson_audio(lesson),
+                media_type="audio/wav",
+                headers={"Cache-Control": "no-store"},
             )
         except Exception:
             raise HTTPException(503, "Tutorial unavailable.") from None
@@ -262,7 +275,7 @@ def register_jobs(api: FastAPI, jobs: Jobs):
     @api.post("/api/academy/dub", status_code=202)
     async def dub(req: Request, body: Dub):
         try:
-            audio = source(body.lesson)
+            audio = await lesson_audio(body.lesson)
         except Exception:
             raise HTTPException(503, "Tutorial unavailable.") from None
         return jobs.start(req, "dub", (body, audio))

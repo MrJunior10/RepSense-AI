@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .academy import mock_preview_only
 from .coach_policy import blocked, fallback, prepare
 from .companion import Samvaad, Settings, register_companion
 from .diagnostics import Diagnostic
@@ -22,7 +23,7 @@ from .planning import Planner, SamplePlanner, SarvamPlanner, register_planning
 from .review import Gemma, register_review
 from .sarvam import ProviderError, SarvamCoach
 from .sheets import MAX_SHEET
-from .voice import MAX_CLIP, MockVoice, SarvamVoice, VoiceProvider, VoiceSettings
+from .voice import MAX_CLIP, MAX_DISCUSSION, MockVoice, SarvamVoice, VoiceProvider, VoiceSettings
 from .voice_routes import register_voice
 
 REQUESTS_PER_MINUTE = 8
@@ -107,7 +108,8 @@ def create_app(
     async def guard_request(request: Request, call_next):
         if request.method == "POST":
             headers = request.headers
-            clip = request.scope["path"].rstrip("/") in (
+            discussion = request.scope["path"].rstrip("/") == "/api/voice/discussion"
+            clip = discussion or request.scope["path"].rstrip("/") in (
                 "/api/voice/transcribe",
                 "/api/journal/dictate",
             )
@@ -121,7 +123,13 @@ def create_app(
             if "transfer-encoding" in headers or not size.isdecimal():
                 return JSONResponse({"detail": "Content length required."}, status_code=411)
             if len(size) > 6 or int(size) > (
-                MAX_SHEET if sheet else MAX_CLIP if clip else MAX_BODY_BYTES
+                MAX_SHEET
+                if sheet
+                else MAX_DISCUSSION
+                if discussion
+                else MAX_CLIP
+                if clip
+                else MAX_BODY_BYTES
             ):
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         response = await call_next(request)
@@ -139,6 +147,8 @@ def create_app(
             response.headers["X-RepSense-Review"] = "on" if gemma else "off"
             response.headers["X-RepSense-Companion"] = companion_status
             response.headers["X-RepSense-Dubbing"] = jobs.dub_readiness()
+        elif mock_preview_only():
+            response.headers["X-RepSense-Academy"] = "tone"
         return Health(mode=provider.mode)
 
     @api.post("/api/coach")

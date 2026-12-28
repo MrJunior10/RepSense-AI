@@ -1,8 +1,10 @@
 import { ArrowLeftRight, Check, ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { MovementArt } from "../ActivityArt";
 import type { Connection } from "../api";
 import { Academy, type Lesson, lessonFor } from "./Academy";
 import catalog from "./catalog.json";
+import { FocusMap } from "./FocusMap";
 import {
   type Daily,
   day,
@@ -304,7 +306,16 @@ function Tool({
     }
   }
   return (
-    <div className="tool-body">
+    <div className={find ? "tool-body discovery" : "tool-body"}>
+      {find && (
+        <FocusMap
+          value={filters.muscles}
+          pick={(muscles) => {
+            review(null);
+            filter({ ...filters, muscles });
+          }}
+        />
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -441,12 +452,17 @@ function Tool({
               Reset library
             </button>
           </div>
-          {visible.length === 0 && <p>No matches for these filters.</p>}
+          <p className="match-count" role="status">
+            {visible.length
+              ? `${visible.length} ${visible.length === 1 ? "movement" : "movements"} in view`
+              : "No matches for these filters."}
+          </p>
         </>
       )}
-      <div className={find ? "catalog" : undefined}>
+      <div key={filters.muscles} className={find ? "catalog" : undefined}>
         {visible.map((m) => (
           <article key={m}>
+            {find && <MovementArt move={m} />}
             <strong>{names[m]}</strong>
             <p className="week-muted">
               {library[m].muscles} · {library[m].category} ·{" "}

@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("./");
 @import "./training/training.css";
 @import "./voice/voice.css";
 
@@ -135,8 +135,7 @@ header {
   z-index: -1;
 }
 .hero::before {
-  background: #000 url("/sprint.png") center top / min(100%, 1540px) auto no-repeat;
-  filter: hue-rotate(11deg);
+  background: #000 url("/sprint.webp") center top / min(100%, 1540px) auto no-repeat;
 }
 .hero::after {
   background:
@@ -369,7 +368,6 @@ dialog[open] {
 }
 dialog::backdrop {
   background: #000a;
-  backdrop-filter: blur(4px);
 }
 dialog p {
   margin-top: 16px;
@@ -793,7 +791,7 @@ dialog strong {
   height: 124px;
   background:
     linear-gradient(90deg, #11121580, transparent),
-    #111215 url("/squat.png") center 42% / cover no-repeat;
+    #111215 url("/squat.webp") center 42% / cover no-repeat;
   border-radius: 12px;
   margin-bottom: 16px;
 }
@@ -927,7 +925,7 @@ dialog strong {
       border-color 0.16s;
   }
   .editor:has(textarea:read-only) {
-    animation: pulse-editor 1.6s ease-in-out infinite;
+    animation: pulse-editor 1.6s ease-in-out 1;
   }
 }
 @keyframes count-in {

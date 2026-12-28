@@ -133,7 +133,17 @@ export function Reflections({
       </div>
       <div className="week-grid">
         <div className="week-stack">
-          <section className="panel">
+          <section className="panel writing">
+            <div className="note-date">
+              <time dateTime={today}>
+                {new Date().toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })}
+              </time>
+              <span>{notes.saved ? "Saved on device" : "Private · This tab"}</span>
+            </div>
             <h2>
               <BookOpen />
               Today's reflection
@@ -158,6 +168,7 @@ export function Reflections({
                 }}
               />
             </label>
+            <p className="ink-count">{draft.length} / 1200</p>
             <p className="week-muted">
               Typed notes stay local. Saving a note never records reps or minutes. Drafts stay in
               this tab until reload.
@@ -266,7 +277,9 @@ export function Reflections({
           <section className="panel week-history">
             <h2>Journal history · {notes.notes.length}</h2>
             {!notes.notes.length && (
-              <p className="week-muted">Saved reflections will appear here, newest first.</p>
+              <p className="week-muted empty-note">
+                Saved reflections will appear here, newest first.
+              </p>
             )}
             {notes.notes.map((n, i) => (
               <article key={n.id}>

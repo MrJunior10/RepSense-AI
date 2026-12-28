@@ -122,6 +122,7 @@ export function Training(
     voiceNotice?: string;
     recheckVoice?: () => void;
     initialExercise?: ExerciseId;
+    manual?: () => void;
     leaveGuard?: { current: (() => boolean) | null };
   },
 ) {
@@ -282,7 +283,10 @@ export function Training(
           notice={notice}
         />
       ) : (
-        <div className={`wrap training ${setup ? "preparing" : "in-set"}`}>
+        <div
+          data-capturing={!!camera}
+          className={`wrap training ${setup ? "preparing" : "in-set"}`}
+        >
           <div className="section-title">
             <h1>
               Live <span>Training</span>
@@ -368,6 +372,19 @@ export function Training(
                   </>
                 )}
               </div>
+              {!camera && props.manual && (
+                <div className="tracking-info">
+                  <strong>Before you start</strong>
+                  <p>
+                    Match the view above and keep the required joints visible. Hold the starting
+                    pose until Counting reps appears. Low confidence can pause counting. Check for
+                    missed reps.
+                  </p>
+                  <button type="button" onClick={props.manual}>
+                    Log a workout manually →
+                  </button>
+                </div>
+              )}
             </section>
             <section className="panel controls">
               {setup ? (

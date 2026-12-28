@@ -52,6 +52,28 @@ def client(handler=None, settings=None):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1")
 
 
+async def test_discussion_larger_bound_shared_quota(monkeypatch):
+    monkeypatch.setenv("REPSENSE_DISCUSSION_PHRASE", "10")
+    monkeypatch.setenv("REPSENSE_DISCUSSION_RPM", "1")
+    handler = Mock(
+        return_value=httpx.Response(200, json={"language_code": "od-IN", "transcript": "yes"})
+    )
+    path = "/api/voice/discussion"
+    async with client(handler) as api:
+        assert (await api.get("/api/voice")).json()["discussion"]["phrase"] == 10
+        full = wav(bytes(320000))
+        assert (await api.post(STT, headers=HEADERS, content=full)).status_code == 413
+        assert (
+            await api.post(path, headers=HEADERS, content=wav(bytes(384002)))
+        ).status_code == 413
+        assert (
+            await api.post(path, headers=HEADERS, content=wav(bytes(320002)))
+        ).status_code == 422
+        assert (await api.post(path, headers=HEADERS, content=full)).status_code == 200
+        assert (await api.post(STT, headers=HEADERS, content=CLIP)).status_code == 429
+    handler.assert_called_once()
+
+
 async def test_stt_exact_multipart_and_private_result(caplog):
     handler = Mock(
         return_value=httpx.Response(

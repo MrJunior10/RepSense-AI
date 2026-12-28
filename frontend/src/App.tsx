@@ -17,7 +17,17 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  Fragment,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { MovementArt } from "./ActivityArt";
 import {
   askCoach,
   CoachingError,
@@ -30,6 +40,7 @@ import {
   type Mode,
   recentContext,
 } from "./api";
+import { Landing } from "./Landing";
 import { Academy, type Lesson } from "./planner/Academy";
 import { names, useJournal } from "./planner/journal";
 import { Planner } from "./planner/Planner";
@@ -39,7 +50,7 @@ import tutorials from "./planner/tutorials.json";
 import { Shell, Snapshot, useRoute } from "./Shell";
 import "./planner/features.css";
 import { MovementStrip } from "./training/ExercisePicker";
-import { Training } from "./training/Training";
+
 import type { ExerciseId } from "./training/types";
 import { useVoiceConfig } from "./voice/api";
 import { Companion } from "./voice/Companion";
@@ -51,6 +62,7 @@ import { Listen } from "./voice/Voice";
 import "./shell.css";
 import "./conversation.css";
 
+const Training = lazy(async () => ({ default: (await import("./training/Training")).Training }));
 const prompts = [
   { icon: Dumbbell, question: "How can I improve my squat form?" },
   { icon: Flame, question: "How should I warm up before a run?" },
@@ -137,10 +149,10 @@ function Header({ connection }: { connection: Connection }) {
   );
 }
 
-function App() {
+function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
   const journal = useJournal();
   const notes = useNotes();
-  const { page, navigate, leaveGuard } = useRoute();
+  const { page, navigate, leaveGuard } = useRoute(home);
   const [lesson, selectLesson] = useState<Lesson>("heel");
   function openLesson(id: Lesson) {
     selectLesson(id);
@@ -296,17 +308,190 @@ function App() {
     }
   }
 
+  // Keep the same keyed nodes when a typed conversation brings its composer
+  // above the voice controls. An active discussion must never be remounted.
+  const discussion = page === "AI Coach" && (
+    <Fragment key="discussion">
+      {voice && !talking && (
+        <DiscussionPanel
+          key={`${revision}-${language}-${voice.mode}`}
+          config={voice}
+          language={language}
+          thread={thread.filter((turn) => turn.mode === voice.mode)}
+          disabled={busy || capturing}
+          onActive={(active) => {
+            if (active) {
+              setQuestion("");
+              expand(false);
+              playback.current?.stop();
+              setError("");
+            }
+            discuss(active);
+          }}
+          append={(pair) => {
+            const turn = {
+              ...pair,
+              spoken: true,
+              id: ++counter.current,
+              language,
+              mode: voice.mode,
+            };
+            setThread((prev) => [...prev, turn].slice(-12));
+          }}
+          remove={() => setThread((prev) => prev.slice(0, -1))}
+          typeInstead={() => edit("")}
+        />
+      )}
+    </Fragment>
+  );
+  const manual = page === "AI Coach" && (
+    <Fragment key="manual">
+      {!discussing && voice && (
+        <button
+          type="button"
+          className="help composer-toggle"
+          aria-expanded={expanded}
+          aria-controls="coach-compose"
+          disabled={busy || capturing}
+          onClick={() => expand(!expanded)}
+        >
+          {expanded ? "Hide text & manual voice" : "Show text & manual voice"}{" "}
+          <ChevronDown size={15} />
+        </button>
+      )}
+      {!discussing && (
+        <form id="coach-compose" hidden={!!voice && !expanded} onSubmit={submit} aria-busy={busy}>
+          <div className="editor">
+            <textarea
+              aria-label="Fitness question"
+              ref={editor}
+              dir="auto"
+              maxLength={500}
+              placeholder={
+                last
+                  ? "Reply or ask a follow-up…"
+                  : "Ask about exercise form, warm-ups, recovery..."
+              }
+              value={question}
+              readOnly={busy || capturing}
+              onChange={(e) => {
+                setQuestion(e.target.value);
+                setError("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+            />
+            {question && !busy && !last && (
+              <button
+                type="button"
+                className="erase"
+                aria-label="Clear conversation"
+                onClick={() => resetConversation(true)}
+              >
+                <X size={16} />
+              </button>
+            )}
+            <span className="counter">{question.length} / 500</span>
+          </div>
+          {connection === "offline" && (
+            <p className="alert" role="alert">
+              Coach offline. Start the backend, then{" "}
+              <button
+                className="underline"
+                type="button"
+                onClick={() => {
+                  setConnection("checking");
+                }}
+              >
+                reconnect
+              </button>
+              .
+            </p>
+          )}
+          {error && (
+            <p className="alert" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="actions flex items-center justify-between gap-3">
+            <p className="notice flex items-center gap-2">
+              <LockKeyhole size={15} />
+              {connection === "live"
+                ? `Sends your message and ${context.length} recent exchanges (up to 4) to Sarvam · Uses credits`
+                : connection === "mock"
+                  ? "Sample replies only · No conversational reasoning"
+                  : "Coach unavailable"}
+            </p>
+            <button type="submit" className="primary" disabled={!connected || busy || capturing}>
+              {busy ? (
+                <>
+                  Coaching… <LoaderCircle className="animate-spin" size={18} />
+                </>
+              ) : (
+                <>
+                  {last ? "Send reply" : "Get coaching"} <ArrowRight size={19} strokeWidth={2.4} />
+                </>
+              )}
+            </button>
+          </div>
+          <div className="chat-voice">
+            {!busy &&
+              !talking &&
+              (voice ? (
+                <div className="voice-editor">
+                  <p className="font-semibold">
+                    {voice.mode === "live" ? "Live voice · Saaras" : "Mock voice"} ·{" "}
+                    {languages[language]}
+                  </p>
+                  <VoiceInput
+                    key={`${revision}-${language}`}
+                    onCapture={onCapture}
+                    config={voice}
+                    language={language}
+                    onText={(text) => {
+                      if (text.length > 500)
+                        setError("Transcript exceeds 500 characters. Try a shorter clip.");
+                      else edit(text);
+                    }}
+                  />
+                  <p className="notice">
+                    Review the editable transcript before sending. It replaces your draft.
+                  </p>
+                </div>
+              ) : (
+                <p className="notice mb-4">
+                  {discovery.message} You can type your question.{" "}
+                  {discovery.retry && (
+                    <button type="button" className="recheck" onClick={discovery.recheck}>
+                      Check voice again
+                    </button>
+                  )}
+                </p>
+              ))}
+          </div>
+        </form>
+      )}
+    </Fragment>
+  );
+  if (page === "Welcome") return <Landing go={navigate} status={statusLabels[connection]} />;
   return (
     <Shell page={page} navigate={navigate} tools={<Header connection={connection} />}>
-      <main className="route" key={page} tabIndex={-1} ref={main}>
+      <main className="route" data-page={page} key={page} tabIndex={-1} ref={main}>
         {page === "Fitness Journal" ? (
           <Reflections notes={notes} store={journal} voice={voice} message={discovery.message} />
         ) : page === "Exercise Library" ? (
           <div className="wrap week">
             <div className="week-title">
-              <h1>
-                Exercise <span>Library</span>
-              </h1>
+              <div>
+                <p className="eyebrow flex items-center gap-3">Movement guide</p>
+                <h1>
+                  Exercise <span>Library</span>
+                </h1>
+              </div>
               <button
                 type="button"
                 className="coach-link"
@@ -318,38 +503,47 @@ function App() {
             <PlanTools connection={connection} store={journal} browse openLesson={openLesson} />
           </div>
         ) : page === "Exercise Academy" ? (
-          <div className="wrap week">
+          <div className="wrap week studio">
+            <p className="eyebrow flex items-center gap-3">Guided lessons</p>
             <h1>
               Exercise <span>Academy</span>
             </h1>
-            <div className="lessons">
-              {(Object.keys(tutorials) as Lesson[]).map((id, i) => (
-                <button
-                  className="panel"
-                  key={id}
-                  type="button"
-                  onClick={() => selectLesson(id)}
-                  aria-pressed={lesson === id}
-                >
-                  <span>Lesson 0{i + 1}</span>
-                  {names[id]}
-                </button>
-              ))}
+            <div className="lesson-stage">
+              <div className="lessons">
+                {(Object.keys(tutorials) as Lesson[]).map((id, i) => (
+                  <button
+                    className="panel"
+                    key={id}
+                    type="button"
+                    onClick={() => selectLesson(id)}
+                    aria-pressed={lesson === id}
+                  >
+                    <MovementArt move={id} />
+                    <span>Lesson 0{i + 1}</span>
+                    {names[id]}
+                  </button>
+                ))}
+              </div>
+              <section className="panel listening-room">
+                <div className="lesson-art" key={lesson} aria-hidden="true">
+                  <MovementArt move={lesson} />
+                </div>
+                <Academy
+                  readiness={features.dubbing}
+                  toneOnly={features.tone}
+                  mode={connection}
+                  lesson={lesson}
+                  key={lesson + connection}
+                />
+              </section>
             </div>
-            <section className="panel">
-              <Academy
-                readiness={features.dubbing}
-                mode={connection}
-                lesson={lesson}
-                key={lesson + connection}
-              />
-            </section>
           </div>
         ) : page === "Voice Companion" ? (
           <div className="wrap week companion">
             <h1>
               Voice <span>Companion</span>
             </h1>
+            <p className="companion-tag">Separate from AI Coach · Managed conversations</p>
             <Companion
               mode={connection}
               enabled={features.companion}
@@ -375,42 +569,63 @@ function App() {
             entries={notes.notes.length}
           />
         ) : page === "Live Training" ? (
-          <Training
-            leaveGuard={leaveGuard}
-            voice={voice}
-            voiceNotice={discovery.message}
-            recheckVoice={discovery.retry ? discovery.recheck : undefined}
-            initialExercise={selection}
-            connection={connection}
-            language={language}
-            reconnect={() => setConnection("checking")}
-            home={() => navigate("Overview")}
-          />
+          <Suspense
+            fallback={
+              <p role="status" className="wrap tracking-info">
+                Loading training controls…
+              </p>
+            }
+          >
+            <Training
+              leaveGuard={leaveGuard}
+              voice={voice}
+              voiceNotice={discovery.message}
+              recheckVoice={discovery.retry ? discovery.recheck : undefined}
+              initialExercise={selection}
+              connection={connection}
+              language={language}
+              reconnect={() => setConnection("checking")}
+              manual={() => navigate("Workout Planner")}
+              home={() => navigate("Overview")}
+            />
+          </Suspense>
         ) : page === "Overview" ? (
           <>
-            <div className="wrap hero">
-              <div className="wrap relative flex h-full flex-col justify-center">
-                <p className="eyebrow flex items-center gap-3">Multilingual fitness coach</p>
-                <h1>
-                  Your week.
-                  <br />
-                  <span>Your pace.</span>
-                </h1>
-                <div className="home-actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => train("bodyweight_squat")}
-                  >
-                    <Camera size={19} /> Start workout <ArrowRight size={18} />
-                  </button>
-                  <button type="button" className="coach-link" onClick={() => navigate("AI Coach")}>
-                    <MessageSquareText size={18} /> Talk to AI coach
-                  </button>
+            <div className="command">
+              <div className="wrap hero">
+                <div className="wrap relative flex h-full flex-col justify-center">
+                  <p className="eyebrow flex items-center gap-3">
+                    {new Date().toLocaleDateString("en-IN", {
+                      weekday: "long",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </p>
+                  <h1>
+                    Your week.
+                    <br />
+                    <span>Your pace.</span>
+                  </h1>
+                  <div className="home-actions">
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => train("bodyweight_squat")}
+                    >
+                      <Camera size={19} /> Start workout <ArrowRight size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      className="coach-link"
+                      onClick={() => navigate("AI Coach")}
+                    >
+                      <MessageSquareText size={18} /> Talk to AI coach
+                    </button>
+                  </div>
                 </div>
               </div>
+              <Snapshot store={journal} notes={notes} navigate={navigate} />
             </div>
-            <Snapshot store={journal} notes={notes} navigate={navigate} />
             <section className="wrap home-moves" aria-labelledby="moves-heading">
               <div className="moves-header">
                 <h2 id="moves-heading">Choose your movement</h2>
@@ -444,33 +659,37 @@ function App() {
                 </p>
               </div>
             </div>
-            <div className="workspace grid items-start gap-5">
+            <div className="workspace grid items-start gap-5" data-discussing={discussing}>
               <section className="panel coach" aria-labelledby="coach-title">
-                <div className="thread-head">
-                  <span className="eyebrow">This tab only</span>
-                  <button
-                    className="help"
-                    type="button"
-                    title="Start over and keep your draft"
-                    disabled={discussing}
-                    onClick={() => resetConversation(false)}
-                  >
-                    New conversation
-                  </button>
-                  <button
-                    className="help"
-                    type="button"
-                    title="Remove all messages and draft"
-                    disabled={discussing}
-                    onClick={() => resetConversation(true)}
-                  >
-                    Clear conversation
-                  </button>
-                </div>
-                <p className="notice">
-                  This tab keeps 12 exchanges until reload. New keeps your draft. Clear removes
-                  everything. {busy && "Stopping locally cannot cancel provider charges."}
-                </p>
+                {!discussing && (last || busy) && (
+                  <>
+                    <div className="thread-head">
+                      <span className="eyebrow">This tab only</span>
+                      <button
+                        className="help"
+                        type="button"
+                        title="Start over and keep your draft"
+                        disabled={discussing}
+                        onClick={() => resetConversation(false)}
+                      >
+                        New conversation
+                      </button>
+                      <button
+                        className="help"
+                        type="button"
+                        title="Remove all messages and draft"
+                        disabled={discussing}
+                        onClick={() => resetConversation(true)}
+                      >
+                        Clear conversation
+                      </button>
+                    </div>
+                    <p className="notice">
+                      This tab keeps 12 exchanges until reload. New keeps your draft. Clear removes
+                      everything. {busy && "Stopping locally cannot cancel provider charges."}
+                    </p>
+                  </>
+                )}
                 {last && (
                   <>
                     <div
@@ -567,192 +786,32 @@ function App() {
                     <ChevronDown size={15} />
                   </label>
                 </div>
-                {voice && !talking && (
-                  <DiscussionPanel
-                    key={`${revision}-${language}-${voice.mode}`}
-                    config={voice}
-                    language={language}
-                    thread={thread.filter((turn) => turn.mode === voice.mode)}
-                    disabled={busy || capturing}
-                    onActive={(active) => {
-                      if (active) {
-                        playback.current?.stop();
-                        setError("");
-                      }
-                      discuss(active);
-                    }}
-                    append={(pair) => {
-                      const turn = {
-                        ...pair,
-                        spoken: true,
-                        id: ++counter.current,
-                        language,
-                        mode: voice.mode,
-                      };
-                      setThread((prev) => [...prev, turn].slice(-12));
-                    }}
-                    remove={() => setThread((prev) => prev.slice(0, -1))}
-                    typeInstead={() => edit(question)}
-                  />
-                )}
-                {!discussing && voice && (
-                  <button
-                    type="button"
-                    className="help composer-toggle"
-                    aria-expanded={expanded}
-                    aria-controls="coach-compose"
-                    disabled={busy || capturing}
-                    onClick={() => expand(!expanded)}
-                  >
-                    {expanded ? "Hide text & manual voice" : "Show text & manual voice"}{" "}
-                    <ChevronDown size={15} />
-                  </button>
-                )}
-                {!discussing && (
-                  <form
-                    id="coach-compose"
-                    hidden={!!voice && !expanded}
-                    onSubmit={submit}
-                    aria-busy={busy}
-                  >
-                    <div className="editor">
-                      <textarea
-                        aria-label="Fitness question"
-                        ref={editor}
-                        dir="auto"
-                        maxLength={500}
-                        placeholder={
-                          last
-                            ? "Reply or ask a follow-up…"
-                            : "Ask about exercise form, warm-ups, recovery..."
-                        }
-                        value={question}
-                        readOnly={busy || capturing}
-                        onChange={(e) => {
-                          setQuestion(e.target.value);
-                          setError("");
-                        }}
-                        onKeyDown={(e) => {
-                          if (
-                            e.key === "Enter" &&
-                            (e.ctrlKey || e.metaKey) &&
-                            !e.nativeEvent.isComposing
-                          ) {
-                            e.preventDefault();
-                            e.currentTarget.form?.requestSubmit();
-                          }
-                        }}
-                      />
-                      <span className="counter">{question.length} / 500</span>
-                    </div>
-                    {connection === "offline" && (
-                      <p className="alert" role="alert">
-                        Coach offline. Start the backend, then{" "}
-                        <button
-                          className="underline"
-                          type="button"
-                          onClick={() => {
-                            setConnection("checking");
-                          }}
-                        >
-                          reconnect
-                        </button>
-                        .
-                      </p>
-                    )}
-                    {error && (
-                      <p className="alert" role="alert">
-                        {error}
-                      </p>
-                    )}
-                    <div className="actions flex items-center justify-between gap-3">
-                      <p className="notice flex items-center gap-2">
-                        <LockKeyhole size={15} />
-                        {connection === "live"
-                          ? `Sends your message and ${context.length} recent exchanges (up to 4) to Sarvam · Uses credits`
-                          : connection === "mock"
-                            ? "Sample replies only · No conversational reasoning"
-                            : "Coach unavailable"}
-                      </p>
+                {last && expanded ? [manual, discussion] : [discussion, manual]}
+              </section>
+              {!discussing && (
+                <section className="panel prompts" aria-labelledby="prompts-title">
+                  <div className="coach-art" aria-hidden="true" />
+                  <h2 id="prompts-title">
+                    <Zap />
+                    Quick prompts
+                  </h2>
+                  <div className="flex flex-col gap-3">
+                    {prompts.map(({ icon: Icon, question: text }) => (
                       <button
-                        type="submit"
-                        className="primary"
-                        disabled={!connected || busy || capturing}
+                        type="button"
+                        key={text}
+                        className="prompt"
+                        onClick={() => edit(text)}
+                        disabled={busy || capturing || discussing}
                       >
-                        {busy ? (
-                          <>
-                            Coaching… <LoaderCircle className="animate-spin" size={18} />
-                          </>
-                        ) : (
-                          <>
-                            {last ? "Send reply" : "Get coaching"}{" "}
-                            <ArrowRight size={19} strokeWidth={2.4} />
-                          </>
-                        )}
+                        <Icon size={21} />
+                        <span>{text}</span>
+                        <ArrowUpRight size={18} />
                       </button>
-                    </div>
-                    <div className="chat-voice">
-                      {!busy &&
-                        !talking &&
-                        (voice ? (
-                          <div className="voice-editor">
-                            <p className="font-semibold">
-                              {voice.mode === "live" ? "Live voice · Saaras" : "Mock voice"} ·{" "}
-                              {languages[language]}
-                            </p>
-                            <VoiceInput
-                              key={`${revision}-${language}`}
-                              onCapture={onCapture}
-                              config={voice}
-                              language={language}
-                              onText={(text) => {
-                                if (text.length > 500)
-                                  setError(
-                                    "Transcript exceeds 500 characters. Try a shorter clip.",
-                                  );
-                                else edit(text);
-                              }}
-                            />
-                            <p className="notice">
-                              Review the editable transcript before sending. It replaces your draft.
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="notice mb-4">
-                            {discovery.message} You can type your question.{" "}
-                            {discovery.retry && (
-                              <button type="button" className="recheck" onClick={discovery.recheck}>
-                                Check voice again
-                              </button>
-                            )}
-                          </p>
-                        ))}
-                    </div>
-                  </form>
-                )}
-              </section>
-              <section className="panel prompts" aria-labelledby="prompts-title">
-                <div className="coach-art" aria-hidden="true" />
-                <h2 id="prompts-title">
-                  <Zap />
-                  Quick prompts
-                </h2>
-                <div className="flex flex-col gap-3">
-                  {prompts.map(({ icon: Icon, question: text }) => (
-                    <button
-                      type="button"
-                      key={text}
-                      className="prompt"
-                      onClick={() => edit(text)}
-                      disabled={busy || capturing || discussing}
-                    >
-                      <Icon size={21} />
-                      <span>{text}</span>
-                      <ArrowUpRight size={18} />
-                    </button>
-                  ))}
-                </div>
-              </section>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           </div>
         )}

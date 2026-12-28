@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { GoalRing, MovementArt } from "../ActivityArt";
 import { type Connection, type Language, languages } from "../api";
 import { type Lesson, lessonFor } from "./Academy";
 import catalog from "./catalog.json";
@@ -65,10 +66,15 @@ function Progress({
     const entries = log.filter((e) => e.date >= start && e.date < monday(now, i + 1));
     return {
       start,
+      sessions: entries.length,
       minutes: entries.reduce((sum, e) => sum + e.minutes, 0),
     };
   });
   const max = Math.max(1, ...weeks.map((w) => w.minutes));
+  const [highlight, select] = useState(3);
+  const active = weeks[highlight] ?? weeks[3];
+  const activeWeeks = weeks.filter((w) => w.sessions > 0).length;
+  const total = weeks.reduce((n, w) => n + w.minutes, 0);
   return (
     <section className="panel week-progress">
       <h2>
@@ -76,13 +82,43 @@ function Progress({
         Activity
       </h2>
       <p className="week-muted">Minutes logged · last four weeks</p>
-      {weeks.map((w, i) => (
-        <div className="week-bar" key={w.start}>
-          <span>{i === 3 ? "This week" : fmt(w.start)}</span>
-          <progress aria-label={`Minutes for week of ${w.start}`} max={max} value={w.minutes} />
-          <strong>{w.minutes}</strong>
+      {!activeWeeks && (
+        <p className="empty-note">
+          Log your first workout in Workout Planner to start your four-week chart.
+        </p>
+      )}
+      <div className="history-graph">
+        <div className="graph-head">
+          <span>{activeWeeks ? `Active in ${activeWeeks} of 4 weeks` : "Four weeks"}</span>
+          <strong>
+            {total} <small>min</small>
+          </strong>
         </div>
-      ))}
+        <fieldset className="columns" aria-label="Select a week">
+          {weeks.map((w, i) => (
+            <button
+              className="column"
+              type="button"
+              key={w.start}
+              aria-pressed={highlight === i}
+              onClick={() => select(i)}
+              aria-label={`Week of ${fmt(w.start)}, ${w.minutes} minutes`}
+            >
+              <span>{i === 3 ? "This week" : fmt(w.start)}</span>
+              <i>
+                <span style={{ transform: `scaleY(${w.minutes / max})` }} />
+              </i>
+              <strong>{w.minutes}</strong>
+            </button>
+          ))}
+        </fieldset>
+      </div>
+      {active && (
+        <p className="readout" role="status">
+          Week of {fmt(active.start)} · {active.sessions} logged{" "}
+          {active.sessions === 1 ? "session" : "sessions"} · {active.minutes} min
+        </p>
+      )}
       <details className="week-history" open={log.length > 0}>
         <summary>Session history · {log.length}</summary>
         {log.length === 0 ? (
@@ -416,6 +452,12 @@ export function Planner({
                   {goals[prefs.goal]} · {levels[prefs.level]} · {gear[prefs.equipment]} · {duration}{" "}
                   min available
                 </p>
+                <progress
+                  className="plan-fill"
+                  aria-label="Weekly workout target"
+                  value={week.length}
+                  max={prefs.days}
+                />
                 <div className="week-days">
                   {weekdays.map((label, i) => {
                     const index = days.indexOf(i);
@@ -491,43 +533,47 @@ export function Planner({
                   </h2>
                   <p className="week-muted">Warm-up · {duration === 10 ? 2 : 3} min</p>
                   {cue(0, catalog.intro)}
-                  <ol>
-                    {pair.map((i) => {
-                      const m = moves[i];
-                      const row = daily ? undefined : plan.sheet?.[i];
-                      return (
-                        <li key={m}>
-                          <div className="week-row">
-                            <strong>{names[m]}</strong>
-                            <b>
-                              {row?.sets ?? sets} {(row?.sets ?? sets) === 1 ? "set" : "sets"} ×{" "}
-                              {row?.reps ?? reps} reps
-                            </b>
-                          </div>
-                          {cue(i + 1, catalog[m])}
-                          {lessonFor(m) && (
-                            <button
-                              type="button"
-                              className="lesson-link"
-                              onClick={() => openLesson(m)}
-                            >
-                              Learn {names[m]} in Academy
-                            </button>
-                          )}
-                          {row && (
-                            <p className="week-muted">
-                              Rest {row.rest}s{" "}
-                              {row.note && (
-                                <>
-                                  · Sheet cue — <bdi>{row.note}</bdi>
-                                </>
-                              )}
-                            </p>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
+                  <details className="session-preview" open key={slot}>
+                    <summary>Movement guide · {pair.length} exercises</summary>
+                    <ol>
+                      {pair.map((i) => {
+                        const m = moves[i];
+                        const row = daily ? undefined : plan.sheet?.[i];
+                        return (
+                          <li key={m}>
+                            <MovementArt move={m} />
+                            <div className="week-row">
+                              <strong>{names[m]}</strong>
+                              <b>
+                                {row?.sets ?? sets} {(row?.sets ?? sets) === 1 ? "set" : "sets"} ×{" "}
+                                {row?.reps ?? reps} reps
+                              </b>
+                            </div>
+                            {cue(i + 1, catalog[m])}
+                            {lessonFor(m) && (
+                              <button
+                                type="button"
+                                className="lesson-link"
+                                onClick={() => openLesson(m)}
+                              >
+                                Learn {names[m]} in Academy
+                              </button>
+                            )}
+                            {row && (
+                              <p className="week-muted">
+                                Rest {row.rest}s{" "}
+                                {row.note && (
+                                  <>
+                                    · Sheet cue — <bdi>{row.note}</bdi>
+                                  </>
+                                )}
+                              </p>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </details>
                   <p className="week-muted">Cool-down · 2 min</p>
                   {cue(5, catalog.finish)}
                   <div className="week-translation">
@@ -667,7 +713,8 @@ export function Planner({
         ) : progress ? (
           <>
             <div className="week-stack">
-              <section className="panel">
+              <section className="panel weekly-target">
+                <GoalRing done={week.length} target={prefs.days} />
                 <h2>This week</h2>
                 <p>
                   {week.length} / {prefs.days} done · {week.reduce((n, e) => n + e.minutes, 0)} min
@@ -707,18 +754,21 @@ export function Planner({
                 </p>
                 <h2>Processing</h2>
                 <p>
-                  Camera frames and poses stay on this device. Recognition depends on framing,
-                  lighting and the selected exercise. Counts can miss movements.
+                  <strong className="privacy-type">On your device</strong> Camera frames and poses
+                  stay on this device. Recognition depends on framing, lighting and the selected
+                  exercise. Counts can miss movements.
                 </p>
                 <p>
-                  Microphone access is separate. In live mode Send clip shares up to six seconds
-                  with Sarvam. Consenting to hands-free AI Coach automatically shares speech and
-                  recent context, plays replies and resumes listening. Voice Companion streams audio
-                  only after consent and Start conversation. Sarvam may retain conversations.
+                  <strong className="privacy-type">With consent</strong> Microphone access is
+                  separate. In live mode Send clip shares up to six seconds with Sarvam. Consenting
+                  to hands-free AI Coach automatically shares speech and recent context, plays
+                  replies and resumes listening. Voice Companion streams audio only after consent
+                  and Start conversation. Sarvam may retain conversations.
                 </p>
                 <p>
-                  Live questions, requested summaries, plan preferences, searches, documents and
-                  dubbing go to Sarvam on request and can cost credits. Journal text stays local.
+                  <strong className="privacy-type">On request</strong> Live questions, requested
+                  summaries, plan preferences, searches, documents and dubbing go to Sarvam on
+                  request and can cost credits. Journal text stays local.
                 </p>
                 <h2>Service status</h2>
                 <p>Backend · {connection}</p>

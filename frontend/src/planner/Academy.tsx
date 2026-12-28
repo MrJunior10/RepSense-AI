@@ -15,12 +15,15 @@ export function Academy({
   lesson = "heel",
   onLesson,
   readiness = "off",
+  toneOnly = false,
 }: {
   mode: Connection;
   readiness?: DubReadiness;
+  toneOnly?: boolean;
   lesson?: Lesson;
   onLesson?: (l: Lesson) => void;
 }) {
+  const tone = mode === "mock" && toneOnly;
   const job = useJob(mode, "dub");
   const allowed =
     mode === "mock" || (mode === "live" && (readiness === "pinned" || readiness === "sarvam-only"));
@@ -61,7 +64,7 @@ export function Academy({
     fail(false);
   }
   return (
-    <div className="job-panel">
+    <div className="job-panel tutorial-player">
       <fieldset disabled={job.busy}>
         {onLesson && (
           <label>
@@ -81,8 +84,9 @@ export function Academy({
             </select>
           </label>
         )}
-        <p>
-          <Headphones size={16} aria-hidden="true" /> {title} · English source · under 8 seconds
+        <p className="audio-title">
+          <Headphones size={16} aria-hidden="true" /> {title} ·{" "}
+          {tone ? "Text preview · test tone only" : "English source · under 8 seconds"}
         </p>
         <blockquote>{tutorial.script}</blockquote>
         <audio
@@ -90,7 +94,7 @@ export function Academy({
           preload="none"
           ref={original}
           onPlay={() => dubbed.current?.pause()}
-          aria-label="Original English narration"
+          aria-label={tone ? "Sample tone" : "Original English narration"}
           src={`/api/academy/source/${lesson}`}
           onError={() => setUnavailable(true)}
         >
@@ -119,8 +123,11 @@ export function Academy({
           </p>
         ) : (
           <p>
-            Mock preview · English synthetic voice with an authored sample caption. No translation
-            service or dubbing runs.
+            Mock preview ·{" "}
+            {tone
+              ? "Narration pack absent. A test tone accompanies the script"
+              : "English synthetic voice"}{" "}
+            with an authored sample caption. No translation service or dubbing runs.
           </p>
         )}
         {mode === "live" && <p className="week-muted">{readinessLabel[readiness]}</p>}
@@ -157,7 +164,13 @@ export function Academy({
       <p role="status">{job.status}</p>
       {output && (
         <>
-          <b>{mode === "mock" ? "English demo · sample caption below" : "Dubbed audio"}</b>
+          <b>
+            {tone
+              ? "Test tone · sample caption below"
+              : mode === "mock"
+                ? "English demo · sample caption below"
+                : "Dubbed audio"}
+          </b>
           <audio
             controls
             ref={dubbed}
@@ -180,7 +193,12 @@ export function Academy({
             </p>
           )}
           {mode === "mock" && <p lang={target}>{tutorial[target]}</p>}
-          <a href={output} download={lesson + (mode === "mock" ? "-english-demo.wav" : "-dub.wav")}>
+          <a
+            href={output}
+            download={
+              lesson + (tone ? "-tone.wav" : mode === "mock" ? "-english-demo.wav" : "-dub.wav")
+            }
+          >
             Download WAV
           </a>{" "}
           <button type="button" onClick={reset}>

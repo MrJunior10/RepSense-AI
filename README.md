@@ -2,15 +2,17 @@
 
 **Your Body. Your Language. Your AI Trainer.**
 
-Sarvam AI Hackathon · Hit the Gym · Phase 9.2 (local)
+Sarvam AI Hackathon · Hit the Gym · Phase 10.1 (local)
 
-[Phase 9.2 report and owner acceptance](docs/PHASE_9_2.md) covers hands-free AI Coach, fitness guardrails, account setup and hosting blockers. The owner verified Phase 9.1 text follow-ups. Automatic voice and the Hindi dubbing failure still need separate owner checks. Vision remains isolated.
+[Phase 10.1 visual review and mock startup](docs/PHASE_10_1.md) covers the responsive redesign, browser measurements and owner acceptance.
 
-Start in **Overview**. Your weekly target, manual sessions, minutes and next workout come from local data. The sidebar and mobile menu lead to ten destinations. **Progress & Insights** contains session history, removal and the private Cowork handoff. **Settings & Privacy** controls browser copies, language and local request counters. See [Phase 9 acceptance, setup and live gates](docs/PHASE_9.md) and the [eleven-product tracker](docs/SARVAM_PRODUCTS.md).
+[Phase 10 setup and acceptance](docs/PHASE_10.md) covers the public landing page, voice-first coach, offline Academy packaging and single-origin mock preview. Public live hosting, managed calls, Cowork and dubbing remain gated. The experimental vision engine remains isolated.
+
+Open the landing page and choose **Get started**, or use `/#overview` to enter the workspace directly. Your weekly target, manual sessions, minutes and next workout come from local data. The sidebar and mobile menu lead to ten destinations. **Progress & Insights** contains session history, removal and the private Cowork handoff. **Settings & Privacy** controls browser copies, language and local request counters. See [Phase 9 acceptance, setup and live gates](docs/PHASE_9.md) and the [eleven-product tracker](docs/SARVAM_PRODUCTS.md).
 
 **Workout Planner → Independent plan review** uses [Gemma 4 31B through Token Factory](backend/app/review.py) in an explicitly enabled live backend. The model ID is `gemma4` on Chat Completion V2. The reviewer checks the actual weekly template separately from Sarvam 105B selection. Mock mode uses deterministic local checks. The owner reports successful live Gemma review and semantic search. **Voice Companion** offers a microphone-free rehearsal. Its live SDK relay is disabled by default. **Cowork** offers a manual export and an isolated, unmounted connector prototype. No automatic uploads.
 
-**Workout Planner** includes a fictional workout sheet and reviewed two-day imports. **Exercise Academy** contains three original lessons. The Windows Zira recordings from `.\backend\prepare_academy.ps1` are local fixtures only. See [owner-operated Bulbul source replacement](docs/CONTENT_STUDIO_DIAGNOSTIC.md#bulbul-source-replacement) for the paid three-request maximum, source validation and separate dubbing prerequisites. [Setup, limits and Phases 5–7 acceptance](docs/PHASE_7.md). Both paid jobs are off by default.
+**Workout Planner** includes a fictional workout sheet and reviewed two-day imports. **Exercise Academy** contains three original lessons. The active English edition is Bulbul v3 Shubh. A clean mock checkout provides scripts, sample captions and a labeled test tone. Install the private verified pack for narration. Never run legacy authoring for setup. See [owner-operated Bulbul source replacement](docs/CONTENT_STUDIO_DIAGNOSTIC.md#bulbul-source-replacement) for the paid three-request maximum, source validation and separate dubbing prerequisites. [Setup, limits and Phases 5–7 acceptance](docs/PHASE_7.md). Both paid jobs are off by default.
 
 **Exercise Library** supports local browsing, filters and explicit searches. Preview swaps and changes before applying them. **Fitness Journal** keeps editable reflections separate from workout totals. Mock mode provides keyword ranking, English change rules and a fixed voice sample. The live paths use Token Factory embeddings, Prism decisions and Dictate, with verification pending. [Phase 5 and 6 acceptance](docs/PHASE_6.md) · [Service tracker](docs/SARVAM_PRODUCTS.md)
 
@@ -133,7 +135,7 @@ npm.cmd test
 npm.cmd run build
 ```
 
-To inspect the production build locally, keep the API running, use `npm.cmd run preview` in `frontend` and visit [port 4173](http://127.0.0.1:4173/). A future deployment needs a same-origin reverse proxy for `/api/`. Vite development and preview servers are for local use.
+For the single-process mock preview use the [Phase 10 command](docs/PHASE_10.md#local-preview). For the two-process workflow keep the API running, use `npm.cmd run preview` in `frontend` and visit [port 4173](http://127.0.0.1:4173/). A future deployment needs a same-origin reverse proxy for `/api/`. Vite development and preview servers are for local use.
 
 ## Troubleshooting
 

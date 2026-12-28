@@ -5,7 +5,16 @@ import { wave } from "./microphone";
 // Require sustained energy above the room floor and some envelope variation.
 // Retain a short onset buffer. Endpoint silence doesn't consume the speech budget.
 export class Endpoint {
-  private samples = new Float32Array(96000 + 4 * 640);
+  private samples: Float32Array;
+  private limit: number;
+  private tail: number;
+  private started?: () => void;
+  constructor(seconds?: number, started?: () => void) {
+    this.limit = (seconds ?? 6) * 16000;
+    this.tail = seconds ? 22 : 16;
+    this.samples = new Float32Array(this.limit + 4 * 640);
+    this.started = started;
+  }
   private onset = 0;
   private offset = 0;
   private lead: Float32Array[] = [];
@@ -31,6 +40,10 @@ export class Endpoint {
       this.voiced++;
       this.high = Math.max(this.high, rms);
       this.low = Math.min(this.low, rms);
+      if (this.voiced >= 4 && this.high > 1.16 * this.low && this.started) {
+        this.started();
+        this.started = undefined;
+      }
       this.quiet = 0;
     } else this.quiet++;
     for (const part of [...this.lead, block]) {
@@ -39,14 +52,14 @@ export class Endpoint {
     }
     this.lead = [];
     if (loud) {
-      if (this.offset - this.onset > 96000)
-        throw new SpeechError("Over six seconds. Nothing sent. Use shorter phrases or type.");
+      if (this.offset - this.onset > this.limit)
+        throw new SpeechError("Phrase too long. Nothing sent. Use shorter phrases or type.");
       this.end = this.offset;
     }
-    if (this.quiet < 16) return;
+    if (this.quiet < this.tail) return;
     if (this.voiced >= 4 && this.high > 1.16 * this.low) {
-      const start = Math.max(0, this.end - 96000);
-      return wave(this.samples.subarray(start, Math.min(this.end + 1920, start + 96000)));
+      const start = Math.max(0, this.end - this.limit);
+      return wave(this.samples.subarray(start, Math.min(this.end + 1920, start + this.limit)));
     }
     // Reject clicks and steady hum, then wait for a new onset.
     this.samples.fill(0);
@@ -57,7 +70,12 @@ export class Endpoint {
 
 export interface DiscussionAudio {
   open: (live: boolean, failed: () => void) => Promise<void>;
-  listen: (clip: (input: Blob) => void, failed: (error: unknown) => void) => void;
+  listen: (
+    clip: (input: Blob) => void,
+    failed: (error: unknown) => void,
+    seconds?: number,
+    started?: () => void,
+  ) => void;
   play: (clip: Blob, signal: AbortSignal, started: () => void) => Promise<void>;
   stop: () => void;
   close: () => void;
@@ -114,9 +132,9 @@ export function browserAudio(): DiscussionAudio {
       track.addEventListener("mute", failed, { signal });
       source = audio.createMediaStreamSource(stream);
     },
-    listen(clip, failed) {
+    listen(clip, failed, seconds, started) {
       if (!audio || !stream || !source) throw Error();
-      const vad = new Endpoint();
+      const vad = new Endpoint(seconds, started);
       const input = new AudioWorkletNode(audio, "companion-capture", {
         channelCount: 1,
         channelCountMode: "explicit",

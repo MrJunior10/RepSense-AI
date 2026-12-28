@@ -101,6 +101,15 @@ def verified_source(folder, hashes, lesson):
     return pcm(raw, 8)
 
 
+def mock_preview_only() -> bool:
+    # A clean checkout lacks the entire private edition. A partial or broken
+    # installation is an error, never an invitation to substitute other media.
+    try:
+        return not (MEDIA / BULBUL).exists() and json.loads(PINS.read_bytes())["edition"] == BULBUL
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
 def source(lesson):
     # A single atomic pin change selects the whole edition. No media-directory
     # discovery, arbitrary paths, or fallback to Zira on a broken Bulbul set.

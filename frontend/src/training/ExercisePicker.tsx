@@ -60,7 +60,7 @@ const diagrams = {
 
 export function SetupExample({ id, arm }: { id: ExerciseId; arm: Side }) {
   if (id === "bodyweight_squat")
-    return <img src="/squat.png" alt="Side view of a bodyweight squat for camera positioning" />;
+    return <img src="/squat.webp" alt="Side view of a bodyweight squat for camera positioning" />;
   const exercise = id === "bicep_curl" ? curlExercise(arm) : exercises[id];
   return (
     <svg viewBox="0 0 640 400" role="img" className="motion-example">

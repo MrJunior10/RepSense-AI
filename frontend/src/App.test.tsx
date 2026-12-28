@@ -381,3 +381,21 @@ test("live follow-ups retain only twelve pairs locally and send four without cro
   expect(JSON.parse(req.mock.calls.at(-1)?.[1].body)).not.toHaveProperty("history");
   expect(sessionStorage.length).toBe(0);
 });
+
+test("public language samples stay local and the workspace handles a missing private edition", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ status: "ok", mode: "mock" }, { headers: { "X-RepSense-Academy": "tone" } }),
+    );
+  vi.stubGlobal("fetch", request);
+  render(<App home="Welcome" />);
+  fireEvent.click(screen.getByRole("button", { name: "हिन्दी" }));
+  expect(document.querySelector<HTMLElement>(".cue p")?.lang).toBe("hi");
+  fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
+  expect(location.hash).toBe("#overview");
+  fireEvent.click(screen.getByRole("button", { name: "Exercise Academy" }));
+  expect(await screen.findByLabelText("Sample tone")).toBeTruthy();
+  expect(screen.queryByLabelText("Original English narration")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
+});

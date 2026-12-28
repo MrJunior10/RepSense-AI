@@ -1,6 +1,6 @@
 # Sarvam integration decisions
 
-The owner reports 140 points, 55/70 for products, eight approved products and ten approved Indian languages. The nine published paths at `f90e92e` include Token Factory embeddings. Phase 8 matches cached origin/main at `e167cea`. Public availability is unverified. Phase 9.2 is local. Official approval is separate from live acceptance. See [owner setup, spend limits and acceptance](PHASE_9_2.md).
+Phase 10 is local, based on the owner’s `e67037a` checkpoint. The last owner report was 140 points, 55/70 for products, eight approved products and ten approved Indian languages. No new account checks or points are claimed. See [operator setup and remaining gates](PHASE_10.md). All Phase 10 acceptance evidence is offline.
 
 ## Costs and access
 
@@ -12,14 +12,14 @@ Check the [current rate card](https://docs.sarvam.ai/api/getting-started/pricing
 |---|---|---|---|
 |Sarvam 105B|Owner verified planning and multilingual coaching, including Phase 9.1 follow-ups.|Approved|Automatic voice, new guardrails and session summary|
 |Prism|Owner verified adaptation, including one 94.8% classification|Approved|Broader ambiguity and refusal cases|
-|Saaras|Owner verified English and Bengali recognition|Approved|Further turns in the new conversation|
-|Bulbul|Owner heard English and Bengali synthesis|Approved|Per-turn playback in the new UI|
+|Saaras|Owner verified English and Bengali recognition|Approved|Consented discussion clips on the separate bounded route, accents and turn boundaries|
+|Bulbul|Owner heard English and Bengali synthesis and generated three English Shubh lessons. Pinned files verified locally.|Approved|Per-turn playback in the new UI|
 |Dictate|Owner verified editable journal transcription|Approved|Additional speakers and scripts|
 |Mayura / Sarvam Translate|Owner verified Bengali cues, names and targets|Approved|Other languages and larger samples|
 |Document AI|Owner verified extraction of four exercises in the fictional PDF|Approved|Compare every numerical field and confirm retention|
-|Content Studio|Live Hindi wall push-up dub failed. Local diagnostics and fixtures passed.|Approved|Establish the failed stage, check access, signed storage and actual export|
-|[Token Factory](https://docs.sarvam.ai/api/token-factory)|Owner verified both EmbeddingGemma 2 retrieval and [Gemma 4 31B](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) review|Unconfirmed|Organizer scoring and eligibility|
-|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|Headless SDK protocol, transcript interruption and version gate tested offline|Unconfirmed|Entitlement, agent version, WSS host, retention and live conversation|
+|Content Studio|Earlier Hindi wall push-up dub failed. Offline lifecycle fixtures passed. New Bulbul input untried.|Approved|Establish the failed stage, check access, signed storage and actual export|
+|[Token Factory](https://docs.sarvam.ai/api/token-factory)|Owner verified both EmbeddingGemma 2 retrieval and [Gemma 4 31B](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) review|Unconfirmed|Organizer scoring and eligibility, broader retrieval and review quality|
+|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|Separate Companion rehearsal. SDK protocol, transcript interruption and version gate tested offline|Unconfirmed|Entitlement, agent version, WSS host, retention and live conversation|
 |[Indus Cowork](https://www.sarvam.ai/products/indus-cowork)|Local export, private skill and unmounted MCP subset verified with fictional data|Unconfirmed|Organizer eligibility, protocol and identity compatibility, private host approval and authorized Cowork test|
 
 Approval of eight products does not explain why Token Factory received no points. [Managed Agents CLI](https://docs.sarvam.ai/managed-agents/cli/commands) expressly separates Cowork-built agents from Managed Agents. Neither a local file nor a proposed connector demonstrates a connected Cowork product. No additional points claimed.
