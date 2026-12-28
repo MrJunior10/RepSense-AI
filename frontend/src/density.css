@@ -1,0 +1,288 @@
+/* Preserve tablet grids and the mobile drawer. */
+@media (min-width: 1200px) {
+  :root {
+    --rail-width: clamp(13rem, 15vw, 13.75rem);
+    --panel-space: clamp(1.125rem, 1.5vw, 1.5rem);
+    --section-gap: clamp(0.875rem, 1.7svh, 1.125rem);
+    --page-title: clamp(2.625rem, 3.5vw, 3.375rem);
+    --control-height: 2.75rem;
+    scrollbar-color: #58605b #0c0f10;
+  }
+  .week-title h1 {
+    margin-top: 0.375rem;
+  }
+  .launch .mast {
+    height: 5rem;
+  }
+  .launch .lead {
+    padding-block: clamp(2rem, 6svh, 4rem);
+  }
+  .launch .lead h1 {
+    margin-block: 0.18em;
+  }
+  .launch .launch-actions {
+    margin-top: 1.5rem;
+  }
+  .launch .launch-actions button {
+    min-height: 3rem;
+    padding-inline: 1.375rem;
+  }
+  .shell:not(.compact) {
+    padding-left: var(--rail-width);
+  }
+  .shell .rail {
+    padding: var(--panel-space) 0.625rem 0.75rem;
+  }
+  .shell:not(.compact) .rail {
+    width: var(--rail-width);
+  }
+  .rail .brand {
+    margin: 0 0.5rem;
+    font-size: 1.25rem;
+  }
+  .rail .brand img {
+    width: 1.875rem;
+  }
+  .shell .rail :where(nav) p {
+    margin: clamp(1rem, 2.7svh, 1.625rem) 0.625rem 0.5rem;
+  }
+  .shell .rail :where(nav) button,
+  .rail .fold {
+    min-height: var(--control-height);
+    gap: 0.625rem;
+    margin-block: 0.125rem;
+    padding: 0.5rem 0.625rem;
+    font-size: 0.875rem;
+  }
+  .rail .fold {
+    margin-top: auto;
+  }
+  .compact .rail :where(nav) button,
+  .compact .rail .fold {
+    justify-content: center;
+  }
+  .shell .bar {
+    align-items: center;
+    height: auto;
+    min-height: 3.625rem;
+    display: grid;
+  }
+  .shell .wrap {
+    width: min(94%, 80rem);
+  }
+  .shell .section-title {
+    padding-block: var(--panel-space) var(--section-gap);
+  }
+  .shell .week {
+    padding-block: var(--panel-space);
+  }
+  .shell .week-title {
+    margin-bottom: var(--section-gap);
+  }
+  .shell .section-title h1,
+  .shell .route .week h1 {
+    font-size: var(--page-title);
+  }
+  .shell .week .week-grid,
+  .shell .training-layout {
+    gap: var(--panel-space);
+  }
+  .shell .week-stack {
+    gap: var(--section-gap);
+  }
+  .shell .week .panel,
+  .shell .training .controls {
+    padding: var(--panel-space);
+  }
+  .shell :is(button.primary, .coach-link, .loop-link) {
+    min-height: var(--control-height);
+    gap: 0.625rem;
+    padding: 0.5rem 1rem;
+  }
+  .shell .week :is(select, input:not([type="checkbox"], [type="radio"])) {
+    min-height: var(--control-height);
+    padding-block: 0.375rem;
+  }
+  /* Allow longer weekly summaries to expand the hero. */
+  .shell .command {
+    min-height: clamp(31rem, 61svh, 42rem);
+    margin-top: var(--section-gap);
+    padding: var(--panel-space);
+    grid-template-columns: minmax(0, 1fr) minmax(19rem, 30%);
+  }
+  .command:before {
+    background-position: 56% 38%;
+  }
+  .shell .command .hero h1 {
+    font-size: clamp(3.5rem, 4.8vw, 4.75rem);
+  }
+  .shell .command .home-actions {
+    flex-direction: column;
+    align-items: start;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+  .command .snapshot {
+    gap: 0.625rem;
+  }
+  .shell .command .panel {
+    border-radius: 1.125rem;
+    gap: 0.375rem;
+    padding: 0.875rem 1rem;
+  }
+  .command .goal-ring {
+    width: 3.875rem;
+    height: 3.875rem;
+  }
+  .command .dots div {
+    padding-block: 0.25rem;
+  }
+  .command .snapshot h3 {
+    font-size: 1.0625rem;
+  }
+  .shell .home-moves {
+    margin-top: var(--panel-space);
+  }
+  .shell .week-calendar .week-days {
+    gap: 0.5rem;
+    margin-block: 0.875rem 0.5rem;
+  }
+  .shell .week-days > :is(button, div) {
+    gap: 0.375rem;
+    height: auto;
+    min-height: 4.25rem;
+  }
+  .shell .week-session h2 {
+    font-size: clamp(1.5rem, 2vw, 1.875rem);
+  }
+  .shell .week-session li,
+  .shell .week .empty-note {
+    padding: 0.75rem;
+  }
+  .shell .discovery .catalog article,
+  .shell .discovery .filters {
+    padding-block: 0.75rem;
+  }
+  .discovery .catalog .motion-art {
+    width: 5rem;
+    height: 5rem;
+  }
+  .lesson-stage {
+    margin-top: var(--panel-space);
+    gap: var(--section-gap);
+  }
+  .shell .studio .listening-room {
+    padding: clamp(1.5rem, 2vw, 2rem);
+  }
+  .studio .job-panel blockquote {
+    margin-block: var(--section-gap);
+    font-size: clamp(1.25rem, 1.7vw, 1.625rem);
+  }
+  .note-date {
+    margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+  }
+  .writing textarea {
+    min-height: 9rem;
+  }
+  .shell .privacy :is(p, label, h2) {
+    margin-bottom: 0.625rem;
+  }
+  .shell .week .weekly-target .goal-ring {
+    width: 6.5rem;
+    height: 6.5rem;
+  }
+  .history-graph {
+    gap: 0.625rem;
+    margin-block: 0.75rem;
+  }
+  .history-graph .column {
+    gap: 0.375rem;
+    min-height: clamp(9rem, 19svh, 11rem);
+  }
+  /* Constrain the illustration only. Keep video and overlay geometry intact. */
+  .shell .training .workout-steps {
+    margin: 0 0 0.75rem;
+    padding-block: 0.625rem;
+  }
+  .training .exercise-picker {
+    margin-bottom: var(--section-gap);
+  }
+  .training .exercise-picker button {
+    padding: 0.625rem 0.875rem;
+  }
+  .training .viewport canvas.guide-frame {
+    max-width: clamp(30rem, 72svh, 46rem);
+    margin-inline: auto;
+  }
+  .training .guide-controls {
+    padding-block: 0.375rem;
+  }
+  .training .instructions {
+    gap: 0.625rem;
+    margin-block: 0.75rem 1rem;
+    padding-top: 0.75rem;
+  }
+  .training .target {
+    margin-block: 0.75rem;
+  }
+  /* Share the heading row with the plan action in source order. */
+  .shell .coach-layout {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 1rem;
+    display: grid;
+  }
+  .coach-layout .coach-loop {
+    margin: 0;
+  }
+  .coach-layout .workspace {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .shell .coach-intro p {
+    max-width: none;
+    margin-top: 0.5rem;
+  }
+  .shell .coach .discussion {
+    padding-block: var(--section-gap);
+    margin-block: 0.625rem;
+  }
+  .discussion-head .orb-stage {
+    padding: 0.25rem;
+  }
+  .discussion-head .intelligence {
+    width: min(100%, clamp(11rem, 26svh, 14rem));
+  }
+  .workspace[data-discussing="true"] .intelligence {
+    width: min(100%, clamp(9rem, 21svh, 12rem));
+  }
+  .shell .discussion .primary {
+    min-height: var(--control-height);
+    margin-bottom: 0;
+  }
+  .workspace .prompts .prompt {
+    min-height: 4rem;
+  }
+  .shell .conversation .coach-intro {
+    padding: 0;
+  }
+  .shell .conversation .coach .chat-log {
+    max-height: clamp(13rem, 36dvh, 28rem);
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+  }
+  .shell .conversation .coach .discussion {
+    padding-block: 0.625rem;
+  }
+  .shell .week.companion .week-review {
+    padding: clamp(1.75rem, 2.6vw, 2.625rem);
+  }
+  .shell .companion .week-review .companion-dial {
+    width: clamp(12rem, 27svh, 15rem);
+    margin-block: 0.75rem;
+  }
+  .companion-tag {
+    margin-bottom: var(--section-gap);
+  }
+}

@@ -2,7 +2,9 @@
 
 **Your Body. Your Language. Your AI Trainer.**
 
-Sarvam AI Hackathon · Hit the Gym · Phase 11.1 · Motion and interaction acceptance
+Sarvam AI Hackathon · Hit the Gym · Phase 11.2 · Desktop density and public links
+
+[Phase 11.2 browser comparisons, URL policy and owner acceptance](docs/PHASE_11_2.md)
 
 [Phase 11.1 owner rehearsal, visual verification, performance and file list](docs/PHASE_11_1.md)
 

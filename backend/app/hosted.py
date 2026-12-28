@@ -8,7 +8,7 @@ import re
 import secrets
 import time
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, unquote_to_bytes
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
@@ -23,6 +23,14 @@ from .mock import MockCoach
 from .voice import MockVoice
 
 COOKIE = "__Host-repsense"
+PUBLIC_TAGS = {
+    b"utm_source",
+    b"utm_medium",
+    b"utm_campaign",
+    b"utm_content",
+    b"utm_term",
+    b"utm_id",
+}
 HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 READ = {
     "/api/health",
@@ -42,6 +50,26 @@ LOGIN = """<!doctype html><html lang="en"><meta name="viewport" content="width=d
 <label><input name="consent" type="checkbox" value="yes" required>I authorize live processing for actions I request.</label>
 <button>Start live session</button></form></main></html>"""
 log = logging.getLogger("repsense.events")
+
+
+def public_tags(query: bytes) -> bool:
+    """Accept literal, unique UTM keys and short ASCII labels only."""
+    if len(query) > 512 or query.count(b"&") >= len(PUBLIC_TAGS):
+        return False
+    seen = set()
+    for field in query.split(b"&"):
+        key, _, raw = field.partition(b"=")
+        if (
+            key not in PUBLIC_TAGS
+            or key in seen
+            or not re.fullmatch(rb"(?:[A-Za-z0-9._~+-]|%[0-9a-fA-F]{2}){1,96}", raw)
+        ):
+            return False
+        label = unquote_to_bytes(raw.replace(b"+", b" "))
+        if not label.strip() or not re.fullmatch(rb"[A-Za-z0-9._~ -]+", label):
+            return False
+        seen.add(key)
+    return True
 
 
 def event(rid, kind, status, elapsed):
@@ -143,8 +171,18 @@ class Hosted:
         socket = scope["type"] == "websocket"
         method = scope.get("method", "WS")
         headers = Headers(scope=scope)
-        if headers.getlist("host") != [self.host] or scope.get("query_string"):
+        if headers.getlist("host") != [self.host]:
             raise Denied(400)
+        if query := scope.get("query_string"):
+            if (
+                self.store is not None
+                or socket
+                or method != "GET"
+                or path not in ("/", "/index.html")
+                or not public_tags(query)
+            ):
+                raise Denied(400)
+            scope = {**scope, "query_string": b""}
         if scope.get("raw_path", path.encode()) != path.encode() or any(
             len(headers.getlist(h)) > 1
             for h in ("cookie", "content-type", "content-length", "x-repsense-view", "origin")

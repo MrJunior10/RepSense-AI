@@ -105,6 +105,91 @@ def test_public_build_is_fixed_mock(assets, monkeypatch):
         create_service()
 
 
+@pytest.mark.parametrize("path", ["/", "/index.html"])
+def test_public_navigation_ignores_tags(assets, caplog, path):
+    caplog.set_level(logging.INFO, logger="repsense.events")
+    with TestClient(create_service(), base_url=ROOT) as c:
+        clean = c.get(path)
+        for query in (
+            "utm_source=chatgpt.com",
+            "utm_medium=link&utm_campaign=sample%20label&utm_content=A+B"
+            "&utm_term=abc%2Dxyz&utm_id=1_2~3&utm_source=private-marker",
+        ):
+            r = c.get(path + "?" + query, headers={"sec-fetch-site": "cross-site"})
+            assert r.status_code == clean.status_code == 200
+            assert r.content == clean.content
+            assert r.headers["referrer-policy"] == "no-referrer"
+            assert r.headers["cache-control"] == "no-store"
+            assert "private-marker" not in str(r.headers)
+        assert "private-marker" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "utm_source=x&utm_source=y",
+        "utm_source=a&next=b",
+        "utm_Source=x",
+        "utm%5fsource=x",
+        "utm_source",
+        "utm_source=",
+        "utm_source=+%20",
+        "utm_source=x&",
+        "utm_source=a=b",
+        "utm_source=%",
+        "utm_source=%2G",
+        "utm_source=%ff",
+        "utm_source=%00",
+        "utm_source=%0D%0A",
+        "utm_source=%3Cscript%3E",
+        "utm_source=%252f",
+        "utm_source=a%26id%3Db",
+        "utm_source=https://other.example",
+        "utm_source=" + "a" * 97,
+        "utm_id=1&" * 6 + "utm_term=x",
+        "utm_id=" + "%41" * 96 + "&utm_source=" + "%42" * 96,
+    ],
+)
+def test_public_navigation_rejects_bad_tags(assets, query):
+    with TestClient(create_service(), base_url=ROOT) as c:
+        r = c.get("/?" + query)
+        assert r.status_code == 400
+        assert r.json() == {"detail": "Request unavailable."}
+
+
+def test_tags_do_not_extend_public_routes(assets):
+    tag = "?utm_source=chatgpt.com"
+    with TestClient(create_service(), base_url=ROOT) as c:
+        for path in ("/api/health", "/readyz", "/healthz", "/mark.svg", "/%69ndex.html"):
+            assert c.get(path + tag).status_code == 400
+        for path in ("/", "/api/coach", "/login", "/logout"):
+            assert c.post(path + tag, headers=ORIGIN).status_code == 400
+        assert c.head("/" + tag).status_code == 400
+        assert c.get("/" + tag, headers={"host": "other.example"}).status_code == 400
+        assert c.get("/" + tag, headers={"origin": "https://other.example"}).status_code == 403
+
+
+def test_tags_never_reach_reviewer_or_spend(service, assets):
+    app, coach = service
+    tag = "?utm_source=chatgpt.com"
+    with TestClient(app, base_url=ROOT) as c:
+        assert c.get("/" + tag).status_code == 400
+        assert c.post("/login" + tag, headers=ORIGIN).status_code == 400
+        headers = login(c, "a")
+        assert c.get("/index.html" + tag).status_code == 400
+        assert c.post("/api/coach" + tag, json=CHAT, headers=headers).status_code == 400
+        assert c.post("/logout" + tag, headers=ORIGIN).status_code == 400
+        with pytest.raises(WebSocketDisconnect) as denied:
+            with c.websocket_connect(
+                "wss://" + HOST + "/api/companion/stream" + tag, headers=headers
+            ):
+                pytest.fail("Unexpected socket")
+        assert denied.value.code == 1008
+        assert coach.calls == 0
+        with closing(sqlite3.connect(assets / "review.db")) as db:
+            assert db.execute("SELECT count(*) FROM usage").fetchone() == (0,)
+
+
 def test_all_routes_auth_csrf_and_expiry(service):
     app, coach = service
     with TestClient(app, base_url=ROOT) as c:

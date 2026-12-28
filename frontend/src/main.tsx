@@ -7,6 +7,7 @@ import App from "./App";
 import "./premium.css";
 import "./cinema.css";
 import "./signature.css";
+import "./density.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing app container.");
