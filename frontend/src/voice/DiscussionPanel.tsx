@@ -1,12 +1,13 @@
 import { MicOff, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Exchange, Language } from "../api";
-import { CoachOrb } from "../CoachOrb";
 import type { Config } from "./api";
 import { Discussion, initial } from "./discussion";
+import { IntelligenceCore } from "./IntelligenceCore";
 import "./discussion.css";
 
 type Props = {
+  thinking?: boolean;
   config: Config;
   language: Language;
   thread: Exchange[];
@@ -19,6 +20,7 @@ type Props = {
 
 export function DiscussionPanel({
   config,
+  thinking,
   language,
   thread,
   disabled,
@@ -85,24 +87,28 @@ export function DiscussionPanel({
     <section aria-label="Voice discussion" className="discussion">
       <div className="discussion-head">
         <div className="orb-stage">
-          <CoachOrb state={state} />
+          <IntelligenceCore state={thinking ? "Thinking" : state} session={session} />
         </div>
         <div>
           <strong role="status">
-            {state === "Error"
-              ? "Discussion stopped"
-              : active
-                ? state
-                : mock
-                  ? "Mock discussion"
-                  : "Hands-free discussion"}
+            {thinking
+              ? "Thinking"
+              : state === "Error"
+                ? "Discussion stopped"
+                : active
+                  ? state
+                  : mock
+                    ? "Mock discussion"
+                    : "Hands-free discussion"}
           </strong>
           <p className="notice">
-            {active
-              ? `${mock ? "Demo · No mic" : state === "Listening" ? `Mic on · ${limits.phrase} s max` : state === "Requesting microphone" ? "Allow access to begin" : "Mic off"} · ${remaining} turns left`
-              : mock
-                ? "English sample in · Test tone out"
-                : "Saaras → Sarvam 105B → Bulbul"}
+            {thinking
+              ? "Working on your message"
+              : active
+                ? `${mock ? "Demo · No mic" : state === "Listening" ? `Mic on · ${limits.phrase} s max` : state === "Requesting microphone" ? "Allow access to begin" : "Mic off"} · ${remaining} turns left`
+                : mock
+                  ? "English sample in · Test tone out"
+                  : "Saaras → Sarvam 105B → Bulbul"}
           </p>
         </div>
       </div>

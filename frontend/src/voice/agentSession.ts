@@ -1,3 +1,4 @@
+import { apiFetch } from "../access";
 // A live session owns its media graph. No clip recorder, transcripts or reconnects.
 export type Session = { mute: (muted: boolean) => void; stop: () => void };
 export type State =
@@ -91,7 +92,7 @@ export function companion(
       await ctx.resume();
       abort.signal.throwIfAborted();
       if (ctx.sampleRate !== 16000) throw Error();
-      const r = await fetch("/api/companion/session", {
+      const r = await apiFetch("/api/companion/session", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-RepSense-Start": "conversation" },
         body: JSON.stringify({ mode: "live", confirmed: true, language }),

@@ -187,7 +187,9 @@ test("GPU error offers a separate user-triggered CPU attempt", () => {
 test("strict mode waits for permission action and unmount stops the one stream", () => {
   const s = setup();
   expect(openCamera).not.toHaveBeenCalled();
+  expect(document.querySelector(".guide-frame")).toBeTruthy();
   click("Start camera");
+  expect(document.querySelector(".guide-frame")).toBeNull();
   expect(openCamera).toHaveBeenCalledOnce();
   s.app.unmount();
   expect(s.release).toHaveBeenCalledOnce();

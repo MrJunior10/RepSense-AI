@@ -183,11 +183,22 @@ class SarvamCoach:
                     trust_env=False,
                 ) as client,
             ):
-                response = await client.post(
+                async with client.stream(
+                    "POST",
                     ENDPOINT,
                     json=payload,
-                    headers={"api-subscription-key": key},
-                )
+                    headers={"api-subscription-key": key, "accept-encoding": "identity"},
+                ) as stream:
+                    buf = bytearray()
+                    if stream.headers.get("content-encoding", "identity") != "identity":
+                        raise httpx.ProtocolError("Unexpected encoding")
+                    async for block in stream.aiter_bytes(8192):
+                        if len(buf) + len(block) > 65536:
+                            raise httpx.ProtocolError("Response too large")
+                        buf.extend(block)
+                    response = httpx.Response(
+                        stream.status_code, headers=stream.headers, content=bytes(buf)
+                    )
         except (httpx.TimeoutException, TimeoutError) as exc:
             reason = {
                 httpx.ConnectTimeout: "Connection timeout.",

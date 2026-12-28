@@ -1,0 +1,204 @@
+"""One local disk. Authorize before dispatch and retain even uncertain spend."""
+
+import hashlib
+import secrets
+import sqlite3
+import time
+from collections.abc import Callable
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+# One reservation covers the entire bounded operation, including any polling.
+OPERATIONS = {
+    "coach": 40,
+    "plan": 20,
+    "plan/translate": 20,
+    "plan/review": 1,
+    "voice/sample": 4,
+    "voice/discussion": 12,
+    "voice/transcribe": 12,
+    "voice/synthesize": 24,
+    "exercises/search": 30,
+    "plan/adapt": 20,
+    "journal/dictate": 10,
+    "import": 1,
+    "academy/dub": 1,
+    "companion/session": 1,
+}
+LIFETIME = 1200
+
+
+class Denied(Exception):
+    def __init__(self, status=429):
+        self.status = status
+
+
+@dataclass(frozen=True)
+class Session:
+    subject: str
+    view: str
+    expires: int
+
+
+class AccessRepository(Protocol):
+    def ready(self) -> None: ...
+    def login(self, subject: str | None) -> str: ...
+    def lookup(self, token: str) -> Session: ...
+    def logout(self, token: str) -> None: ...
+    def reserve(self, session: Session, operation: str) -> str: ...
+    def finish(self, reservation: str) -> None: ...
+
+
+def digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def initialize(path: Path):
+    # Explicit one-time operator action. The runtime never recreates a lost ledger.
+    path.touch(mode=0o600, exist_ok=False)
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE control(id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL);
+            INSERT INTO control VALUES(1,1);
+            CREATE TABLE sessions(token TEXT PRIMARY KEY, subject TEXT UNIQUE, view TEXT UNIQUE, expires INTEGER);
+            CREATE TABLE attempts(at INTEGER NOT NULL);
+            CREATE TABLE usage(id TEXT PRIMARY KEY, subject TEXT, operation TEXT, at INTEGER, amount INTEGER, until INTEGER);
+            PRAGMA user_version=1;
+            COMMIT;
+        """)
+
+
+class Ledger:
+    def __init__(self, path: Path, budget: int, costs: dict[str, int], clock: Callable = time.time):
+        if (
+            not 0 < budget <= 1_100_000
+            or not costs
+            or not costs.keys() <= OPERATIONS.keys()
+            or any(type(n) is not int or not 0 < n <= budget for n in costs.values())
+        ):
+            raise ValueError("Invalid spending policy.")
+        self.uri = path.resolve().as_uri() + "?mode=rw"
+        self.budget = budget
+        self.costs = costs
+        self.clock = clock
+
+    @contextmanager
+    def transaction(self):
+        try:
+            with closing(sqlite3.connect(self.uri, uri=True, timeout=0.25)) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("PRAGMA user_version").fetchone() != (1,):
+                    raise Denied(503)
+                yield db
+        except sqlite3.Error:
+            raise Denied(503) from None
+
+    def ready(self):
+        with self.transaction() as db:
+            db.execute("SELECT id,amount,until FROM usage LIMIT 1")
+            db.execute("SELECT token FROM sessions LIMIT 1")
+            db.execute("SELECT at FROM attempts LIMIT 1")
+            if db.execute("SELECT enabled FROM control WHERE id=1").fetchone() != (1,):
+                raise Denied(503)
+
+    def login(self, subject):
+        now = int(self.clock())
+        token = secrets.token_hex(32)
+        with self.transaction() as db:
+            db.execute("DELETE FROM attempts WHERE at<=?", (now - 60,))
+            if db.execute("SELECT count(*) FROM attempts").fetchone()[0] >= 10:
+                raise Denied()
+            db.execute("INSERT INTO attempts VALUES(?)", (now,))
+            db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
+            if subject:
+                db.execute(
+                    "INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)",
+                    (digest(token), subject, secrets.token_hex(16), now + LIFETIME),
+                )
+        if not subject:
+            raise Denied(401)
+        return token
+
+    def lookup(self, token):
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT subject,view,expires FROM sessions WHERE token=? AND expires>?",
+                (digest(token), int(self.clock())),
+            ).fetchone()
+            if not row:
+                raise Denied(401)
+            return Session(*row)
+
+    def logout(self, token):
+        with self.transaction() as db:
+            db.execute("DELETE FROM sessions WHERE token=?", (digest(token),))
+
+    def reserve(self, session, operation):
+        amount = self.costs.get(operation)
+        if not amount:
+            raise Denied(403)
+        subject = session.subject
+        key = secrets.token_hex(16)
+        with self.transaction() as db:
+            now = int(self.clock())
+            if db.execute("SELECT enabled FROM control WHERE id=1").fetchone() != (1,):
+                raise Denied(503)
+            if not db.execute(
+                "SELECT 1 FROM sessions WHERE subject=? AND view=? AND expires>?",
+                (subject, session.view, now),
+            ).fetchone():
+                raise Denied(401)
+            spent, day, user, active, busy, recent, person, count = db.execute(
+                """
+                SELECT coalesce(sum(amount),0),
+                coalesce(sum(amount) FILTER(WHERE at>=?),0),
+                coalesce(sum(amount) FILTER(WHERE subject=? AND at>=?),0),
+                count(*) FILTER(WHERE until>?), count(*) FILTER(WHERE until>? AND subject=?),
+                count(*) FILTER(WHERE at>?), count(*) FILTER(WHERE at>? AND subject=?),
+                count(*) FILTER(WHERE operation=?) FROM usage
+            """,
+                (
+                    now - 86400,
+                    subject,
+                    now - 86400,
+                    now,
+                    now,
+                    subject,
+                    now - 60,
+                    now - 60,
+                    subject,
+                    operation,
+                ),
+            ).fetchone()
+            if (
+                spent + amount > self.budget
+                or day + amount > min(self.budget, 100_000)
+                or user + amount > min(self.budget, 40_000)
+                or active >= 2
+                or busy
+                or recent >= 16
+                or person >= 8
+                or count >= OPERATIONS[operation]
+            ):
+                raise Denied()
+            db.execute(
+                "INSERT INTO usage VALUES(?,?,?,?,?,?)",
+                (key, subject, operation, now, amount, now + 240),
+            )
+        return key
+
+    def finish(self, reservation):
+        # Only release concurrency. Never refund on failure, cancellation or timeout.
+        with self.transaction() as db:
+            db.execute("UPDATE usage SET until=0 WHERE id=?", (reservation,))
+
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) != 2:
+        raise SystemExit("Pass one new persistent database path.")
+    initialize(Path(sys.argv[1]))

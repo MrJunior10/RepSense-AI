@@ -187,7 +187,7 @@ export function Snapshot({
   navigate: Nav["navigate"];
 }) {
   const { plan, log } = store.data;
-  const { prefs, moves } = plan;
+  const { prefs } = plan;
   const now = new Date();
   const start = monday(now);
   const today = day(now);
@@ -195,7 +195,14 @@ export function Snapshot({
   const next = Array.from({ length: prefs.days }, (_, i) => i).find(
     (i) => !week.some((e) => e.slot === i),
   );
-  const daily = store.daily?.date === today ? store.daily : null;
+  const daily = store.daily?.override
+    ? store.daily.date >= start && store.daily.override.slot === next
+      ? store.daily
+      : null
+    : store.daily?.date === today
+      ? store.daily
+      : null;
+  const moves = daily?.override?.plan.moves ?? plan.moves;
   const pair: [0 | 1 | 2, 1 | 3] = daily?.kind === "upper" ? [1, 3] : sessionPair(next ?? 0);
   return (
     <div className="snapshot">
@@ -266,7 +273,7 @@ export function Snapshot({
             ? "Today’s session is paused."
             : week.length >= prefs.days
               ? "Review your sessions in Progress."
-              : `${daily?.minutes ?? prefs.minutes} min available · ${goals[prefs.goal]}`}
+              : `${daily?.minutes ?? prefs.minutes} min available · ${goals[daily?.override?.plan.prefs.goal ?? prefs.goal]}`}
         </p>
         <button type="button" className="text-lime" onClick={() => navigate("Workout Planner")}>
           Open planner →

@@ -1,3 +1,4 @@
+import { apiFetch } from "./access";
 import type { WorkoutSummary } from "./training/types";
 export const languages = {
   en: "English",
@@ -28,7 +29,7 @@ export async function checkHealth(
   signal: AbortSignal,
   features?: (config: Features) => void,
 ): Promise<Mode> {
-  const response = await fetch("/api/health", {
+  const response = await apiFetch("/api/health", {
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
   });
@@ -128,7 +129,7 @@ async function send(
   mode: Mode,
   signal?: AbortSignal,
 ): Promise<{ answer: string; local?: boolean }> {
-  const response = await fetch("/api/coach", {
+  const response = await apiFetch("/api/coach", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...context, language, mode }),

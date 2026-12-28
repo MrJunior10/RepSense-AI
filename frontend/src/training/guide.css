@@ -1,0 +1,100 @@
+.training .viewport:has(.motion-guide) {
+  aspect-ratio: auto;
+}
+.training .motion-guide {
+  container-type: inline-size;
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 60%, #283e32, transparent 61%),
+    linear-gradient(125deg, #1e2826, #101516 48%, #101914);
+}
+.motion-guide:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#9ac6b809 1px, transparent 1px),
+    linear-gradient(90deg, #9ac6b809 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(transparent, #000);
+}
+.training .viewport canvas.guide-frame {
+  width: 100%;
+  display: block;
+  position: relative;
+  transform: none;
+  height: auto;
+}
+.guide-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 15px;
+  background: linear-gradient(130deg, #25302ab5, #121719);
+  font-size: 14px;
+  border-bottom: 1px solid #ffffff12;
+}
+.guide-controls > span {
+  margin-right: auto;
+  display: grid;
+}
+.guide-controls small {
+  color: #b8c8c2;
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+.guide-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 30px;
+  border: 1px solid #d4f9e535;
+  background: #0d1313;
+  padding: 0 14px;
+  min-height: 42px;
+  font-weight: 550;
+}
+.guide-controls button:hover {
+  border-color: #befe45;
+}
+.guide-controls svg {
+  color: #c1fa40;
+}
+.guide-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: #d8ffd618;
+}
+.guide-progress span {
+  display: block;
+  height: 100%;
+  background: #c1fa40;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+@container (max-width: 430px) {
+  .guide-controls {
+    font-size: 12px;
+    padding: 10px 7px;
+  }
+  .guide-controls button {
+    padding: 0 8px;
+    gap: 3px;
+  }
+}
+@media (max-width: 520px) {
+  .training .motion-guide + .view-label {
+    font-size: 10px;
+    top: 6px;
+    left: 6px;
+    padding: 5px;
+  }
+  .training .motion-guide + .view-label svg {
+    display: none;
+  }
+}

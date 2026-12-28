@@ -1,6 +1,6 @@
 # Sarvam integration decisions
 
-Phase 10 is local, based on the owner’s `e67037a` checkpoint. The last owner report was 140 points, 55/70 for products, eight approved products and ten approved Indian languages. No new account checks or points are claimed. See [operator setup and remaining gates](PHASE_10.md). All Phase 10 acceptance evidence is offline.
+The owner reports all eleven product points and an assessment of 46/50. Eight products have prior owner-operated live evidence. Content Studio, managed Voice Agents and external Cowork still require independent verification. [Phase 11](PHASE_11.md) added offline checks. Public hosting remains pending.
 
 ## Costs and access
 
@@ -18,11 +18,11 @@ Check the [current rate card](https://docs.sarvam.ai/api/getting-started/pricing
 |Mayura / Sarvam Translate|Owner verified Bengali cues, names and targets|Approved|Other languages and larger samples|
 |Document AI|Owner verified extraction of four exercises in the fictional PDF|Approved|Compare every numerical field and confirm retention|
 |Content Studio|Earlier Hindi wall push-up dub failed. Offline lifecycle fixtures passed. New Bulbul input untried.|Approved|Establish the failed stage, check access, signed storage and actual export|
-|[Token Factory](https://docs.sarvam.ai/api/token-factory)|Owner verified both EmbeddingGemma 2 retrieval and [Gemma 4 31B](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) review|Unconfirmed|Organizer scoring and eligibility, broader retrieval and review quality|
-|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|Separate Companion rehearsal. SDK protocol, transcript interruption and version gate tested offline|Unconfirmed|Entitlement, agent version, WSS host, retention and live conversation|
-|[Indus Cowork](https://www.sarvam.ai/products/indus-cowork)|Local export, private skill and unmounted MCP subset verified with fictional data|Unconfirmed|Organizer eligibility, protocol and identity compatibility, private host approval and authorized Cowork test|
+|[Token Factory](https://docs.sarvam.ai/api/token-factory)|Owner verified both EmbeddingGemma 2 retrieval and [Gemma 4 31B](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) review|Approved|Broader retrieval and review quality|
+|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|Separate Companion rehearsal. SDK protocol, transcript interruption and version gate tested offline|Approved|Entitlement, agent version, WSS host, retention and live conversation|
+|[Indus Cowork](https://www.sarvam.ai/products/indus-cowork)|Local export, private skill and unmounted MCP subset verified with fictional data|Approved|Protocol and identity compatibility, private host approval and authorized Cowork test|
 
-Approval of eight products does not explain why Token Factory received no points. [Managed Agents CLI](https://docs.sarvam.ai/managed-agents/cli/commands) expressly separates Cowork-built agents from Managed Agents. Neither a local file nor a proposed connector demonstrates a connected Cowork product. No additional points claimed.
+[Managed Agents CLI](https://docs.sarvam.ai/managed-agents/cli/commands) expressly separates Cowork-built agents from Managed Agents. The local export demonstrates the handoff only. The external connection remains unverified.
 
 ## Path details and additional coverage
 

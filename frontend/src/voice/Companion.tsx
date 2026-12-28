@@ -1,6 +1,7 @@
-import { AudioLines } from "lucide-react";
+import { AudioLines, Mic, MicOff, PhoneOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Connection } from "../api";
+import { useMotion } from "../motion";
 import { companion, type Session } from "./agentSession";
 
 export function Companion({
@@ -21,6 +22,8 @@ export function Companion({
   const [muted, mute] = useState(false);
   const session = useRef<Session | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const channel = useRef<HTMLDivElement>(null);
+  const { animate } = useMotion(channel);
   const active = remaining > 0;
   const mock = mode === "mock";
   useEffect(() => {
@@ -40,10 +43,11 @@ export function Companion({
     };
   }, []);
   function start() {
-    if (session.current || !consent || !(mock || (mode === "live" && enabled))) return;
+    if (document.hidden || session.current || !consent || !(mock || (mode === "live" && enabled)))
+      return;
     agree(false);
     mute(false);
-    const end = Date.now() + 45000;
+    const end = performance.now() + 45000;
     seconds(45);
     onActive(true);
     function finish(message: string) {
@@ -56,7 +60,7 @@ export function Companion({
       onActive(false);
     }
     timer.current = window.setInterval(() => {
-      const left = Math.ceil((end - Date.now()) / 1000);
+      const left = Math.ceil((end - performance.now()) / 1000);
       if (left <= 0) session.current?.stop();
       else seconds(left);
     }, 500);
@@ -82,13 +86,73 @@ export function Companion({
       <summary>
         <AudioLines size={18} /> Fitness companion · {mock ? "demo controls" : "Voice Agents"}
       </summary>
-      <div className="agent-channel" aria-hidden="true" data-open={active && !muted}>
-        <AudioLines size={50} strokeWidth={1.3} />
+      <div
+        ref={channel}
+        className="companion-dial"
+        aria-hidden="true"
+        data-moving={animate}
+        data-link={
+          !active
+            ? status
+              ? "finished"
+              : "ready"
+            : muted
+              ? "muted"
+              : mock
+                ? "demo"
+                : status.startsWith("Listening")
+                  ? "receive"
+                  : status.startsWith("Speaking")
+                    ? "emit"
+                    : "connecting"
+        }
+      >
+        <svg aria-hidden="true" viewBox="0 0 220 220" fill="none" stroke="currentColor">
+          <circle
+            cx="110"
+            cy="110"
+            r="106"
+            pathLength="90"
+            strokeDasharray=".2 .8"
+            strokeWidth="4"
+            opacity=".55"
+          />
+          <circle cx="110" cy="110" r="97" strokeWidth="4" opacity=".13" />
+          <circle
+            className="time-arc"
+            cx="110"
+            cy="110"
+            r="97"
+            strokeWidth="4"
+            pathLength="45"
+            transform="rotate(-90 110 110)"
+            strokeDasharray="45"
+            strokeDashoffset={45 - remaining}
+          />
+          <circle cx="110" cy="110" r="76" strokeDasharray="40 12 7 12" opacity=".45" />
+        </svg>
+        {active && (
+          <span className="dial-hand" style={{ transform: `rotate(${(remaining - 45) * 8}deg)` }} />
+        )}
+        <span className="wavefront" />
+        <span className="wavefront echo" />
+        <span className="carrier">
+          {muted ? (
+            <MicOff size={32} />
+          ) : (
+            [10, 18, 28, 19, 40, 56, 32, 20, 38, 17, 9].map((height, i) => (
+              <i key={height} style={{ height: `${height}%`, animationDelay: `${-i * 80}ms` }} />
+            ))
+          )}
+        </span>
+        <b>{active ? `00:${String(remaining).padStart(2, "0")}` : status ? "CLOSED" : "45 SEC"}</b>
       </div>
-      <p>
-        Talk through your schedule, ask about a movement or reflect on your week. Up to 45 seconds.
-        No camera, plan changes or saved transcript in RepSense.
-      </p>
+      {!active && (
+        <p>
+          Talk through your schedule, ask about a movement or reflect on your week. Up to 45
+          seconds. No camera, plan changes or saved transcript in RepSense.
+        </p>
+      )}
       <p>
         {mock
           ? "Mock rehearsal only. No microphone, Sarvam connection or generated speech."
@@ -135,12 +199,23 @@ export function Companion({
           !mock &&
           (status.startsWith("Listening") || status.startsWith("Speaking")) &&
           "Connected · "}
-        {active && muted ? (mock ? "Demo muted" : "Microphone muted") : status}
+        {active && muted
+          ? mock
+            ? "Demo muted"
+            : status.startsWith("Speaking")
+              ? "Speaking · microphone muted"
+              : "Microphone muted"
+          : status}
       </p>
       {active && (
         <>
-          <progress aria-label="Session seconds remaining" max={45} value={remaining} />
-          <strong>{remaining}s remaining</strong>
+          <progress
+            className="sr-only"
+            aria-label="Session seconds remaining"
+            max={45}
+            value={remaining}
+          />
+
           {mock && (
             <p>
               Sample opening ·{" "}
@@ -149,7 +224,7 @@ export function Companion({
                 : "Which days could work for you this week?"}
             </p>
           )}
-          <div>
+          <div className="call-controls">
             <button
               type="button"
               aria-pressed={muted}
@@ -159,10 +234,11 @@ export function Companion({
                 mute(!muted);
               }}
             >
+              {muted ? <Mic size={17} /> : <MicOff size={17} />}
               {muted ? "Unmute" : "Mute"}
             </button>
             <button type="button" className="coach-link" onClick={() => session.current?.stop()}>
-              End session
+              <PhoneOff size={17} /> End session
             </button>
           </div>
         </>

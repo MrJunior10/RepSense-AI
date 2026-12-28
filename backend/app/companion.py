@@ -246,7 +246,8 @@ async def capture(ws, frames):
         frames.put_nowait(raw)
 
 
-def register_companion(api: FastAPI, provider: Samvaad | None, limit):
+def register_companion(api: FastAPI, provider: Samvaad | None, limit, hosted_host=None):
+    origins = {"https://" + hosted_host} if hosted_host else ORIGINS
     pending = None
     used = False
 
@@ -258,7 +259,7 @@ def register_companion(api: FastAPI, provider: Samvaad | None, limit):
             raise HTTPException(503, "Voice companion unavailable.")
         if (
             not body.confirmed
-            or origin not in ORIGINS
+            or origin not in origins
             or req.headers.get("x-repsense-start") != "conversation"
         ):
             raise HTTPException(403, "Confirm microphone streaming.")
@@ -266,14 +267,20 @@ def register_companion(api: FastAPI, provider: Samvaad | None, limit):
             raise HTTPException(429, "Session limit reached.")
         limit.acquire()
         ticket = secrets.token_hex(32)
-        pending = (ticket, origin, time.monotonic() + 20, body.language)
+        pending = (
+            ticket,
+            origin,
+            time.monotonic() + 20,
+            body.language,
+            getattr(req.state, "owner", None),
+        )
         return {"ticket": ticket, "seconds": SECONDS}
 
     @api.websocket("/api/companion/stream")
     async def stream(ws: WebSocket):
         nonlocal pending, used
         origin = ws.headers.get("origin")
-        if not provider or origin not in ORIGINS or ws.url.query or not pending or used:
+        if not provider or origin not in origins or ws.url.query or not pending or used:
             await ws.close(code=1008)
             return
         await ws.accept()
@@ -283,18 +290,24 @@ def register_companion(api: FastAPI, provider: Samvaad | None, limit):
             if (
                 not pending
                 or used
+                or pending[4] != getattr(ws.state, "owner", None)
                 or pending[1] != origin
                 or pending[2] <= time.monotonic()
                 or not secrets.compare_digest(token, pending[0])
             ):
                 return
+            if hosted_host:
+                ws.state.begin_stream()
             language = pending[3]
             pending = None
             used = True
             code = 1011
             frames = asyncio.Queue(maxsize=8)
             async with asyncio.timeout(SECONDS):
-                await first_finished(provider.call(ws, language, frames), capture(ws, frames))
+                guards = [ws.state.check_stream()] if hosted_host else []
+                await first_finished(
+                    provider.call(ws, language, frames), capture(ws, frames), *guards
+                )
             code = 1000
         except Exception:
             # Do not propagate SDK, transport, audio, or signed URL details.

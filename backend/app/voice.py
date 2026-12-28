@@ -187,7 +187,10 @@ class SarvamVoice:
                 client.stream(
                     "POST",
                     f"https://api.sarvam.ai/{service}",
-                    headers={"api-subscription-key": self._key.get_secret_value()},
+                    headers={
+                        "api-subscription-key": self._key.get_secret_value(),
+                        "accept-encoding": "identity",
+                    },
                     **params,
                 ) as response,
             ):
@@ -197,6 +200,8 @@ class SarvamVoice:
                             response.status_code, 502
                         )
                     )
+                if response.headers.get("content-encoding", "identity") != "identity":
+                    raise VoiceError(502)
                 raw = bytearray()
                 async for chunk in response.aiter_bytes():
                     if len(raw) + len(chunk) > cap:

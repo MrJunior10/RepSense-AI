@@ -1,0 +1,387 @@
+"""Same-origin ASGI boundary. One process per service, one exact externally TLS-only host."""
+
+import asyncio
+import json
+import logging
+import os
+import re
+import secrets
+import time
+from pathlib import Path
+from urllib.parse import parse_qs
+
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.websockets import WebSocket
+
+from . import demo
+from .ledger import LIFETIME, OPERATIONS, AccessRepository, Denied, Ledger, digest
+from .main import create_app, demo_visitor
+from .mock import MockCoach
+from .voice import MockVoice
+
+COOKIE = "__Host-repsense"
+HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+READ = {
+    "/api/health",
+    "/api/voice",
+    "/api/features/usage",
+    "/api/import/example",
+    "/api/jobs/status",
+    "/api/jobs/audio",
+    *("/api/academy/source/" + key for key in ("roll", "press", "heel")),
+}
+LOGIN = """<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RepSense AI | Private review</title>
+<main><h1>RepSense AI</h1><h2>Private live review</h2>
+<p>Use a private browser window. This session expires after 20 minutes. Requests can spend credits. No browser saves.</p>
+<form action="/login" method="post" autocomplete="off">
+<label>Reviewer invitation <input type="password" name="invite" required maxlength="64" autocomplete="off"></label>
+<label><input name="consent" type="checkbox" value="yes" required>I authorize live processing for actions I request.</label>
+<button>Start live session</button></form></main></html>"""
+log = logging.getLogger("repsense.events")
+
+
+def event(rid, kind, status, elapsed):
+    log.info(
+        json.dumps({"request_id": rid, "event": kind, "status": status, "ms": int(elapsed * 1000)})
+    )
+
+
+def category(status):
+    return {
+        401: "authentication",
+        403: "authorization",
+        429: "limit",
+        502: "upstream",
+        503: "unavailable",
+        504: "timeout",
+    }.get(status, "error" if status >= 400 else "request")
+
+
+def cookie(response, value, max_age):
+    response.set_cookie(
+        COOKIE, value, secure=True, httponly=True, samesite="strict", path="/", max_age=max_age
+    )
+
+
+def secure(message, rid, host, path, review):
+    headers = MutableHeaders(scope=message)
+    headers["X-Request-ID"] = rid
+    headers["Cache-Control"] = (
+        "public,max-age=31536000,immutable"
+        if message["status"] == 200
+        and re.fullmatch(r"/assets/[\w.-]+-[\w-]{8,}\.(js|css|woff2?)", path)
+        else "no-store"
+    )
+    headers["Strict-Transport-Security"] = "max-age=31536000"
+    headers["Referrer-Policy"] = (
+        "same-origin"
+        if review
+        and path in ("/", "/index.html")
+        and headers.get("content-type", "").startswith("text/html")
+        else "no-referrer"
+    )
+    headers["X-Content-Type-Options"] = "nosniff"
+    headers["X-Frame-Options"] = "DENY"
+    headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
+    headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; "
+        f"connect-src 'self' wss://{host}; worker-src 'self'; img-src 'self' data:; "
+        "media-src 'self' blob:; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+        "form-action 'self'; object-src 'none'"
+    )
+
+
+class Hosted:
+    def __init__(self, api, host: str, repository: AccessRepository | None = None, reviewers=None):
+        if not HOST.fullmatch(host) or bool(repository) != bool(reviewers):
+            raise RuntimeError("Check the exact HTTPS host and access configuration.")
+        self.api = api
+        self.host = host
+        self.store = repository
+        self.reviewers = reviewers or {}
+        self.build = demo.Build(directory=demo.DIST)
+        self.index = (demo.DIST / "index.html").read_text(encoding="utf8")
+        if "<head>" not in self.index:
+            raise RuntimeError("Production index missing.")
+        self.ready()
+
+    def ready(self):
+        if self.store:
+            self.store.ready()
+
+    async def sign_in(self, req):
+        h = req.headers
+        if (
+            h.get("content-type") != "application/x-www-form-urlencoded"
+            or "transfer-encoding" in h
+            or not re.fullmatch(r"[0-9]{1,3}", h.get("content-length", ""))
+        ):
+            raise Denied(400)
+        raw = await req.body()
+        if len(raw) > 150 or not raw.isascii():
+            raise Denied(400)
+        try:
+            fields = parse_qs(raw.decode("ascii"), max_num_fields=2, strict_parsing=True)
+        except ValueError:
+            raise Denied(400) from None
+        code = fields.get("invite", [""])[0]
+        if fields.get("consent") != ["yes"]:
+            raise Denied(403)
+        subject = self.reviewers.get(digest(code)) if re.fullmatch("[a-f0-9]{64}", code) else None
+        token = self.store.login(subject)
+        reply = RedirectResponse("/", 303)
+        cookie(reply, token, LIFETIME)
+        return reply
+
+    async def dispatch(self, scope, receive, send, rid):
+        path = scope["path"]
+        socket = scope["type"] == "websocket"
+        method = scope.get("method", "WS")
+        headers = Headers(scope=scope)
+        if headers.getlist("host") != [self.host] or scope.get("query_string"):
+            raise Denied(400)
+        if scope.get("raw_path", path.encode()) != path.encode() or any(
+            len(headers.getlist(h)) > 1
+            for h in ("cookie", "content-type", "content-length", "x-repsense-view", "origin")
+        ):
+            raise Denied(400)
+        if (method not in ("GET", "HEAD") or "origin" in headers) and headers.get(
+            "origin"
+        ) != "https://" + self.host:
+            raise Denied(403)
+        if headers.get("sec-fetch-site") == "cross-site" and (
+            path.startswith("/api/") or method != "GET"
+        ):
+            raise Denied(403)
+        if socket and (not self.store or path != "/api/companion/stream"):
+            raise Denied(403)
+        state = scope.setdefault("state", {})
+        if method in ("GET", "HEAD"):
+            if path in ("/healthz", "/readyz"):
+                if path == "/readyz":
+                    self.ready()
+                return Response(status_code=204)
+            if path not in ("/", "/index.html") and demo.ASSET.fullmatch(path[1:]):
+                try:
+                    return await self.build.get_response(path[1:], scope)
+                except HTTPException:
+                    raise Denied(404) from None
+        req = WebSocket(scope, receive, send) if socket else Request(scope, receive)
+        session = None
+        token = req.cookies.get(COOKIE, "")
+        if self.store:
+            if method == "POST" and path == "/login":
+                return await self.sign_in(req)
+            try:
+                session = self.store.lookup(token)
+            except Denied as exc:
+                if exc.status == 401 and method == "GET" and path in ("/", "/index.html"):
+                    return HTMLResponse(LOGIN)
+                raise
+            if session.subject not in self.reviewers.values():
+                self.store.logout(token)
+                raise Denied(401)
+            state["owner"] = session.view
+            if method == "POST" and path == "/logout":
+                self.store.logout(token)
+                reply = RedirectResponse(
+                    "/", 303, headers={"Clear-Site-Data": '"cache", "storage"'}
+                )
+                cookie(reply, "", 0)
+                return reply
+        if method == "GET" and path in ("/", "/index.html"):
+            view = session.view if session else "demo"
+            ttl = max(0, session.expires - int(time.time())) if session else 0
+            meta = f'<meta name="repsense-hosted" content="{view}" data-ttl="{ttl}">'
+            reply = HTMLResponse(self.index.replace("<head>", "<head>" + meta, 1))
+            if not session and not re.fullmatch("[a-f0-9]{64}", token):
+                cookie(reply, secrets.token_hex(32), 86400)
+            return reply
+        if not session and path in (
+            "/api/import",
+            "/api/academy/dub",
+            "/api/jobs",
+            "/api/jobs/status",
+            "/api/jobs/audio",
+        ):
+            if not re.fullmatch("[a-f0-9]{64}", token):
+                raise Denied(403)
+            state["owner"] = digest(token)
+        if session and not socket and (method != "GET" or path.startswith("/api/jobs")):
+            if headers.get("x-repsense-view") != session.view:
+                raise Denied(403)
+        operation = path.removeprefix("/api/")
+        if socket:
+
+            def begin_stream():
+                state["reservation"] = self.store.reserve(session, "companion/session")
+
+            async def check_stream():
+                while True:
+                    await asyncio.sleep(2)
+                    self.store.ready()
+                    if self.store.lookup(token) != session:
+                        raise Denied(401)
+
+            state["check_stream"] = check_stream
+            state["begin_stream"] = begin_stream
+        elif method == "POST" and path.startswith("/api/") and operation in OPERATIONS:
+            if self.store and operation != "companion/session":
+                state["reservation"] = self.store.reserve(session, operation)
+        elif not (
+            (method == "POST" and path == "/api/plan/intent")
+            or (method == "GET" and path in READ)
+            or (method == "DELETE" and path == "/api/jobs")
+            or (not session and method == "POST" and path == "/api/journal/sample")
+        ):
+            raise Denied(404)
+        visitor = demo_visitor.set(
+            "" if session else digest(token) if re.fullmatch("[a-f0-9]{64}", token) else "anonymous"
+        )
+        try:
+            await self.api(scope, receive, send)
+        finally:
+            demo_visitor.reset(visitor)
+
+    def release(self, state, rid):
+        key = state.get("reservation")
+        if not key:
+            return
+
+        def finish(task=None):
+            try:
+                self.store.finish(key)
+            except Denied:
+                event(rid, "lease_cleanup", 503, 0)
+
+        task = state.get("accepted_task")
+        if task:
+            task.add_done_callback(finish)
+        else:
+            finish()
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan":
+
+            async def lifespan(message):
+                if message["type"] == "lifespan.shutdown.complete":
+                    jobs = self.api.state.jobs
+                    tasks = [j.task for j in jobs.active.values() if j.task]
+                    for key in list(jobs.active):
+                        jobs.discard(key)
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                await send(message)
+
+            return await self.api(scope, receive, lifespan)
+        rid = secrets.token_hex(12)
+        started = time.monotonic()
+        socket = scope["type"] == "websocket"
+        status = 500
+        sent = False
+
+        async def output(message):
+            nonlocal status, sent
+            if message["type"] == "http.response.start":
+                sent = True
+                status = message["status"]
+                secure(message, rid, self.host, scope["path"], bool(self.store))
+            elif message["type"] == "websocket.close":
+                sent = True
+                status = 200 if message.get("code") == 1000 else 403
+            await send(message)
+
+        try:
+            try:
+                async with asyncio.timeout(55 if socket else 35):
+                    result = await self.dispatch(scope, receive, output, rid)
+                    if result is not None:
+                        await result(scope, receive, output)
+                    return
+            except Denied as exc:
+                status = exc.status
+            except TimeoutError:
+                status = 504
+            except Exception:
+                status = 500
+            if not sent:
+                if socket:
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    detail = {
+                        401: "Sign in again.",
+                        429: "Request allowance reached.",
+                        403: "Access denied.",
+                        404: "Unavailable.",
+                    }.get(status, "Request unavailable.")
+                    await JSONResponse({"detail": detail}, status_code=status)(
+                        scope, receive, output
+                    )
+        finally:
+            self.release(scope.get("state", {}), rid)
+            event(rid, category(status), status, time.monotonic() - started)
+
+
+def create_service():
+    host = os.environ.get("REPSENSE_HOST", "")
+    profile = os.environ.get("REPSENSE_ACCESS", "demo")
+    mode = os.environ.get("REPSENSE_MODE", "mock")
+    required = (
+        "index.html",
+        "mark.svg",
+        "sprint.webp",
+        "squat.webp",
+        "voice-capture.js",
+        "companion-capture.js",
+        "models/pose_lite_v1.task",
+        "mediapipe/vision_wasm_module_internal.wasm",
+        "mediapipe/vision_wasm_internal.wasm",
+    )
+    if not all((demo.DIST / name).is_file() for name in required):
+        raise RuntimeError("Build the production frontend and vision assets first.")
+    if not HOST.fullmatch(host):
+        raise RuntimeError("Set REPSENSE_HOST to one exact DNS hostname.")
+    if profile == "demo" and mode == "mock":
+        return Hosted(
+            create_app(MockCoach(), voice=MockVoice(), hosted_host=host, public_demo=True), host
+        )
+    if profile != "reviewer" or mode != "live":
+        raise RuntimeError("Use demo with mock or reviewer with live.")
+    try:
+        reviewers = json.loads(os.environ["REPSENSE_REVIEWERS"])
+        if not (
+            isinstance(reviewers, dict)
+            and 1 <= len(reviewers) <= 10
+            and all(
+                re.fullmatch("[a-f0-9]{64}", k) and re.fullmatch("[a-z][a-z0-9_-]{1,31}", v)
+                for k, v in reviewers.items()
+            )
+        ):
+            raise ValueError
+        ledger = Ledger(
+            Path("/data/review.db"),
+            int(os.environ["REPSENSE_BUDGET_MILLI"]),
+            json.loads(os.environ["REPSENSE_COSTS_MILLI"]),
+        )
+        ledger.ready()
+    except Exception:
+        raise RuntimeError(
+            "Check reviewer hashes, reviewed spending caps and writable persistent ledger."
+        ) from None
+    if os.getenv("REPSENSE_DUBBING") == "on":
+        from .academy import AZURE
+
+        if not AZURE.fullmatch(os.getenv("REPSENSE_DUB_STORAGE_HOST", "")):
+            raise RuntimeError("Confirm the exact authorized Dubbing storage host first.")
+    if os.getenv("REPSENSE_DUBBING") == "on" or os.getenv("REPSENSE_PRIVATE_AUDIO") == "on":
+        from package_academy import installed
+
+        try:
+            installed()
+        except Exception:
+            raise RuntimeError("Restore the authorized private Academy edition first.") from None
+    return Hosted(create_app(hosted_host=host), host, ledger, reviewers)

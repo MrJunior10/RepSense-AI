@@ -2,7 +2,17 @@
 
 **Your Body. Your Language. Your AI Trainer.**
 
-Sarvam AI Hackathon · Hit the Gym · Phase 10.1 (local)
+Sarvam AI Hackathon · Hit the Gym · Phase 11.1 · Motion and interaction acceptance
+
+[Phase 11.1 owner rehearsal, visual verification, performance and file list](docs/PHASE_11_1.md)
+
+AI Coach uses visible session states and audio levels from the existing discussion pipeline. Live Training previews four movements before camera setup. Voice Companion has a separate timed rehearsal. Progress shows recorded weekly activity and the next planned session. Reduced motion provides step-by-step exercise poses. These illustrations are independent of pose detection.
+
+[Phase 11 release assessment, architecture, acceptance and hosting guide](docs/PHASE_11.md) · [Sarvam evidence matrix](docs/SARVAM_PRODUCTS.md#eleven-product-tracker)
+
+Choose **Plan with Coach** in Overview or AI Coach. Describe a goal, optionally use saved preferences and activity, check the proposed changes and approve a week or just the next session. Open the exercise guide and log actual minutes in Planner. Progress can lead straight back to the next proposal. No plan changes on rejection.
+
+The [Docker image](Dockerfile) serves the built UI, local vision assets and API from one origin. Its public profile uses deterministic samples, session-only workout data and an Academy test tone. Private review requires its own host, invitations, persistent spend ledger and explicitly bounded operations. Use only the [hosted entry point](backend/serve.py) behind TLS. The development server and loopback preview are local tools. Linux and external HTTPS acceptance remain open. No hosted live approval.
 
 [Phase 10.1 visual review and mock startup](docs/PHASE_10_1.md) covers the responsive redesign, browser measurements and owner acceptance.
 
@@ -14,7 +24,7 @@ Open the landing page and choose **Get started**, or use `/#overview` to enter t
 
 **Workout Planner** includes a fictional workout sheet and reviewed two-day imports. **Exercise Academy** contains three original lessons. The active English edition is Bulbul v3 Shubh. A clean mock checkout provides scripts, sample captions and a labeled test tone. Install the private verified pack for narration. Never run legacy authoring for setup. See [owner-operated Bulbul source replacement](docs/CONTENT_STUDIO_DIAGNOSTIC.md#bulbul-source-replacement) for the paid three-request maximum, source validation and separate dubbing prerequisites. [Setup, limits and Phases 5–7 acceptance](docs/PHASE_7.md). Both paid jobs are off by default.
 
-**Exercise Library** supports local browsing, filters and explicit searches. Preview swaps and changes before applying them. **Fitness Journal** keeps editable reflections separate from workout totals. Mock mode provides keyword ranking, English change rules and a fixed voice sample. The live paths use Token Factory embeddings, Prism decisions and Dictate, with verification pending. [Phase 5 and 6 acceptance](docs/PHASE_6.md) · [Service tracker](docs/SARVAM_PRODUCTS.md)
+**Exercise Library** supports local browsing, filters and explicit searches. Preview swaps and changes before applying them. **Fitness Journal** keeps editable reflections separate from workout totals. Mock mode provides keyword ranking, English change rules and a fixed voice sample. The live paths use Token Factory embeddings, Prism decisions and Dictate, with prior owner evidence. [Phase 5 and 6 acceptance](docs/PHASE_6.md) · [Service tracker](docs/SARVAM_PRODUCTS.md)
 
 **Workout Planner** works without a camera. Set your goal, experience, time, equipment and training days. Apply a weekly routine locally, or explicitly request exercise choices and translate the plan cues. Log actual minutes to see your four-week activity in **Progress & Insights**. Saving on this browser is optional. [Planner guide and acceptance steps](docs/PHASE_5.md) · [Integration plan](docs/SARVAM_PRODUCTS.md)
 

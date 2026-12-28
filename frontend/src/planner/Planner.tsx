@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { GoalRing, MovementArt } from "../ActivityArt";
+import { apiFetch, hosted } from "../access";
 import { type Connection, type Language, languages } from "../api";
 import { type Lesson, lessonFor } from "./Academy";
 import catalog from "./catalog.json";
@@ -38,6 +39,8 @@ import type { useNotes } from "./Reflections";
 import { Review, reviewPayload, sessionPair, WeeklyExport } from "./Review";
 import { SmartImport } from "./SmartImport";
 import "./planner.css";
+import { limitedMotion } from "../motion";
+import { Counter } from "./Counter";
 
 type Store = ReturnType<typeof useJournal>;
 const fmt = (date: string) =>
@@ -74,6 +77,7 @@ function Progress({
   const [highlight, select] = useState(3);
   const active = weeks[highlight] ?? weeks[3];
   const activeWeeks = weeks.filter((w) => w.sessions > 0).length;
+  const prior = weeks[highlight - 1];
   const total = weeks.reduce((n, w) => n + w.minutes, 0);
   return (
     <section className="panel week-progress">
@@ -91,7 +95,7 @@ function Progress({
         <div className="graph-head">
           <span>{activeWeeks ? `Active in ${activeWeeks} of 4 weeks` : "Four weeks"}</span>
           <strong>
-            {total} <small>min</small>
+            <Counter value={total} /> <small>min</small>
           </strong>
         </div>
         <fieldset className="columns" aria-label="Select a week">
@@ -117,6 +121,14 @@ function Progress({
         <p className="readout" role="status">
           Week of {fmt(active.start)} · {active.sessions} logged{" "}
           {active.sessions === 1 ? "session" : "sessions"} · {active.minutes} min
+          {prior && (active.minutes > 0 || prior.minutes > 0) && (
+            <span className="comparison">
+              {active.minutes === prior.minutes
+                ? "Same logged time"
+                : `${Math.abs(active.minutes - prior.minutes)} min ${active.minutes > prior.minutes ? "more" : "less"}`}{" "}
+              than the previous week{highlight === 3 ? " · week in progress" : ""}
+            </span>
+          )}
         </p>
       )}
       <details className="week-history" open={log.length > 0}>
@@ -154,6 +166,8 @@ export function Planner({
   store,
   connection,
   openJournal,
+  planWithCoach,
+  trainCurl,
   view,
   notes,
   languagePreference,
@@ -173,13 +187,15 @@ export function Planner({
   store: Store;
   connection: Connection;
   openJournal: () => void;
+  planWithCoach?: () => void;
+  trainCurl?: () => void;
   entries: number;
 }) {
   const {
     data: { plan, log },
     update,
   } = store;
-  const { prefs, moves } = plan;
+  const { prefs } = plan;
   const [draft, setDraft] = useState(prefs);
   const {
     language,
@@ -212,7 +228,32 @@ export function Planner({
   const next = days.findIndex((_, i) => !week.some((e) => e.slot === i));
   const slot = chosen !== null && chosen < days.length ? chosen : Math.max(0, next);
   const done = week.find((e) => e.slot === slot);
-  const daily = store.daily?.date === today ? store.daily : null;
+  const daily = store.daily?.override
+    ? store.daily.date >= start && store.daily.override.slot === slot
+      ? store.daily
+      : null
+    : store.daily?.date === today
+      ? store.daily
+      : null;
+  const upcoming = store.daily?.override
+    ? store.daily.date >= start && store.daily.override.slot === next
+      ? store.daily
+      : null
+    : daily;
+  const nextMoves = upcoming?.override?.plan.moves ?? plan.moves;
+  const nextPair = upcoming?.kind === "upper" ? ([1, 3] as const) : sessionPair(Math.max(0, next));
+  const activePlan = daily?.override?.plan ?? plan;
+  const { moves } = activePlan;
+  const sessionPrefs = activePlan.prefs;
+  const previousMoves = useRef(moves);
+  useEffect(() => {
+    if (previousMoves.current !== moves) {
+      previousMoves.current = moves;
+      setTranslation(null);
+      setBusy(null);
+    }
+    return () => controller.current?.abort();
+  }, [setTranslation, moves]);
   const duration = daily?.minutes ?? prefs.minutes;
   const pair: [0 | 1 | 2, 1 | 3] = daily?.kind === "upper" ? [1, 3] : sessionPair(slot);
   const connected = connection === "live" || connection === "mock";
@@ -220,10 +261,10 @@ export function Planner({
   const sets =
     daily?.kind === "upper" || daily?.kind === "easier" || duration === 10
       ? 1
-      : duration === 20 && prefs.level === "regular"
+      : duration === 20 && sessionPrefs.level === "regular"
         ? 3
         : 2;
-  const reps = daily?.kind === "easier" ? 4 : prefs.level === "beginner" ? 6 : 8;
+  const reps = daily?.kind === "easier" ? 4 : sessionPrefs.level === "beginner" ? 6 : 8;
   const todayDone = week.some((e) => e.date === today);
   const canLog = !done && !todayDone && week.length < prefs.days;
   useEffect(() => {
@@ -434,7 +475,10 @@ export function Planner({
           {notice}
         </p>
       )}
-      <div className="week-grid">
+      <div
+        className="week-grid"
+        data-insights={progress ? (limitedMotion() ? "static" : "motion") : undefined}
+      >
         {planning ? (
           <>
             <div className="week-stack">
@@ -449,8 +493,8 @@ export function Planner({
                   </b>
                 </div>
                 <p className="week-muted">
-                  {goals[prefs.goal]} · {levels[prefs.level]} · {gear[prefs.equipment]} · {duration}{" "}
-                  min available
+                  {goals[sessionPrefs.goal]} · {levels[sessionPrefs.level]} ·{" "}
+                  {gear[sessionPrefs.equipment]} · {duration} min available
                 </p>
                 <progress
                   className="plan-fill"
@@ -498,7 +542,7 @@ export function Planner({
                 <div className="tool-preview">
                   <div className="week-row">
                     <b>
-                      Today ·{" "}
+                      {daily.override ? "Next workout" : "Today"} ·{" "}
                       {daily.kind === "time"
                         ? `${duration} minutes`
                         : daily.kind === "rest"
@@ -521,11 +565,13 @@ export function Planner({
                       Workout 0{slot + 1} · {weekdays[days[slot] ?? 0]}
                     </span>
                     <small>
-                      {plan.sheet
-                        ? daily
-                          ? "Adjusted · sheet paused"
-                          : "Reviewed sheet"
-                        : providers[plan.source]}
+                      {daily?.override
+                        ? "Coach · next workout"
+                        : plan.sheet
+                          ? daily
+                            ? "Adjusted · sheet paused"
+                            : "Reviewed sheet"
+                          : providers[plan.source]}
                     </small>
                   </div>
                   <h2>
@@ -550,6 +596,11 @@ export function Planner({
                               </b>
                             </div>
                             {cue(i + 1, catalog[m])}
+                            {m === "curl" && trainCurl && (
+                              <button type="button" className="lesson-link" onClick={trainCurl}>
+                                Open single-arm curl setup
+                              </button>
+                            )}
                             {lessonFor(m) && (
                               <button
                                 type="button"
@@ -628,6 +679,11 @@ export function Planner({
                       </p>
                     )}
                   </div>
+                  {done && planWithCoach && (
+                    <button type="button" className="coach-link" onClick={planWithCoach}>
+                      Plan from feedback →
+                    </button>
+                  )}
                   {canLog ? (
                     <form
                       className="week-actions"
@@ -652,6 +708,7 @@ export function Planner({
                         update({ plan, log: [entry, ...log].slice(0, 365) });
                         setMinutes("");
                         choose(slot);
+                        if (daily?.override) store.setDaily(null);
                         setNotice("Session logged for today.");
                       }}
                     >
@@ -717,13 +774,28 @@ export function Planner({
                 <GoalRing done={week.length} target={prefs.days} />
                 <h2>This week</h2>
                 <p>
-                  {week.length} / {prefs.days} done · {week.reduce((n, e) => n + e.minutes, 0)} min
-                  logged
+                  {week.length} / {prefs.days} done ·{" "}
+                  <Counter value={week.reduce((n, e) => n + e.minutes, 0)} /> min logged
                 </p>
               </section>
               <Progress log={log} today={today} remove={ask} busy={!!busy} />
             </div>
             <div className="week-stack">
+              {planWithCoach && (
+                <section className="insight-next">
+                  <span>{next < 0 ? "Weekly goal met" : `Up next · Workout 0${next + 1}`}</span>
+                  <p>
+                    {next < 0
+                      ? "Review your sessions before planning another week."
+                      : upcoming?.kind === "rest"
+                        ? "Rest today. Review your schedule when ready."
+                        : nextPair.map((i) => names[nextMoves[i]]).join(" + ")}
+                  </p>
+                  <button type="button" className="loop-link" onClick={planWithCoach}>
+                    Plan my next workout <ArrowRight size={17} />
+                  </button>
+                </section>
+              )}
               <WeeklyExport key={start} log={week} planned={prefs.days} />
               <button className="coach-link journal-link" type="button" onClick={openJournal}>
                 Fitness journal · {entries} saved <ArrowRight size={17} />
@@ -787,17 +859,20 @@ export function Planner({
               <section className="panel week-data">
                 <h2>Journal privacy</h2>
                 <p className="week-muted">
-                  {notes.saved ? "Saved on this browser." : "Tab only."} Anyone using this profile
-                  can read saved reflections.
+                  {notes.saved
+                    ? "Saved on this browser. Anyone using this profile can read saved reflections."
+                    : "Tab only. Reloading removes these reflections."}
                 </p>
-                <button
-                  type="button"
-                  className="coach-link"
-                  disabled={!!notes.error && !notes.saved}
-                  onClick={() => (notes.saved ? ask("unsave") : notes.commit(notes.notes, true))}
-                >
-                  {notes.saved ? "Stop saving journal" : "Save journal on this browser"}
-                </button>
+                {!hosted && (
+                  <button
+                    type="button"
+                    className="coach-link"
+                    disabled={!!notes.error && !notes.saved}
+                    onClick={() => (notes.saved ? ask("unsave") : notes.commit(notes.notes, true))}
+                  >
+                    {notes.saved ? "Stop saving journal" : "Save journal on this browser"}
+                  </button>
+                )}
                 <button type="button" className="week-clear" onClick={() => ask("notes")}>
                   Clear journal
                 </button>
@@ -812,22 +887,26 @@ export function Planner({
                   {store.saved
                     ? "Saving on this browser. Anyone with access to it can read your plan and history."
                     : "Tab only. Reloading clears unsaved changes."}{" "}
-                  Save preferences, the current plan and up to 365 manual sessions. Journal storage
-                  has separate controls. Translations and daily adjustments stay in memory.
+                  {hosted
+                    ? "Browser saving is disabled on this site."
+                    : "Save preferences, the current plan and up to 365 manual sessions. Journal storage has separate controls."}{" "}
+                  Translations and daily adjustments stay in memory.
                 </p>
                 {store.warning && (
                   <p className="alert" role="alert">
                     {store.warning}
                   </p>
                 )}
-                <button
-                  className="coach-link"
-                  type="button"
-                  disabled={!!busy}
-                  onClick={() => (store.saved ? ask("forget") : update(store.data, true))}
-                >
-                  {store.saved ? "Stop saving" : "Save on this browser"}
-                </button>
+                {!hosted && (
+                  <button
+                    className="coach-link"
+                    type="button"
+                    disabled={!!busy}
+                    onClick={() => (store.saved ? ask("forget") : update(store.data, true))}
+                  >
+                    {store.saved ? "Stop saving" : "Save on this browser"}
+                  </button>
+                )}
                 <button
                   className="week-clear"
                   type="button"
@@ -898,7 +977,7 @@ function Usage({ connection }: { connection: Connection }) {
   async function inspect() {
     wait(true);
     try {
-      const response = await fetch("/api/features/usage", {
+      const response = await apiFetch("/api/features/usage", {
         signal: AbortSignal.timeout(5000),
         cache: "no-store",
         redirect: "error",

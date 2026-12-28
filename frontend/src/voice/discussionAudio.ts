@@ -15,6 +15,7 @@ export class Endpoint {
     this.samples = new Float32Array(this.limit + 4 * 640);
     this.started = started;
   }
+  level = 0;
   private onset = 0;
   private offset = 0;
   private lead: Float32Array[] = [];
@@ -28,6 +29,7 @@ export class Endpoint {
   frame(input: Int16Array): Blob | undefined {
     const block = Float32Array.from(input, (n) => n / 32768);
     const rms = Math.sqrt(block.reduce((sum, x) => sum + x * x, 0) / block.length);
+    this.level = rms;
     const loud = rms > Math.max(0.011, this.floor * 3);
     if (!loud && !this.voiced) {
       this.floor = this.floor * 0.92 + rms * 0.08;
@@ -69,6 +71,7 @@ export class Endpoint {
 }
 
 export interface DiscussionAudio {
+  level?: () => number;
   open: (live: boolean, failed: () => void) => Promise<void>;
   listen: (
     clip: (input: Blob) => void,
@@ -88,7 +91,10 @@ export function browserAudio(): DiscussionAudio {
   let source: MediaStreamAudioSourceNode | undefined, output: AudioBufferSourceNode | undefined;
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  let inputLevel = 0,
+    playbackStart = 0;
   function stop() {
+    inputLevel = 0;
     for (const track of stream?.getTracks() ?? []) track.enabled = false;
     source?.disconnect();
     if (node) {
@@ -105,6 +111,19 @@ export function browserAudio(): DiscussionAudio {
     }
   }
   return {
+    // Read only the current playback window, from the existing decoded buffer.
+    level() {
+      if (node) return inputLevel;
+      const buffer = output?.buffer;
+      if (!audio || !buffer?.getChannelData) return 0;
+      const start = Math.floor((audio.currentTime - playbackStart) * buffer.sampleRate);
+      if (start < 0 || start >= buffer.length) return 0;
+      const data = buffer.getChannelData(0);
+      const end = Math.min(start + 320, buffer.length);
+      let energy = 0;
+      for (let i = start; i < end; i++) energy += (data[i] ?? 0) ** 2;
+      return Math.sqrt(energy / (end - start));
+    },
     async open(live, failed) {
       audio = new AudioContext({ sampleRate: 16000 });
       await audio.resume();
@@ -147,6 +166,7 @@ export function browserAudio(): DiscussionAudio {
         if (node !== input) return;
         try {
           const ready = vad.frame(new Int16Array(data));
+          inputLevel = vad.level;
           if (ready) clip(ready);
         } catch (error) {
           failed(error);
@@ -180,6 +200,7 @@ export function browserAudio(): DiscussionAudio {
             resolve();
           }, 300);
         };
+        playbackStart = ctx.currentTime;
         sound.start();
         output = sound;
         started();

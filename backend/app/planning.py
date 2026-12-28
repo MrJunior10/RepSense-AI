@@ -186,11 +186,17 @@ class SarvamPlanner:
                 "POST",
                 url,
                 json=body,
-                headers={"api-subscription-key": self.key.get_secret_value()},
+                headers={
+                    "api-subscription-key": self.key.get_secret_value(),
+                    "accept-encoding": "identity",
+                },
             ) as response:
                 if response.status_code in (401, 402, 403, 429):
                     raise HTTPException(503, "Check Sarvam access, credits and rate limits.")
-                if response.status_code != 200:
+                if (
+                    response.status_code != 200
+                    or response.headers.get("content-encoding", "identity") != "identity"
+                ):
                     raise HTTPException(502, "Sarvam could not complete this request.")
                 data = bytearray()
                 async for block in response.aiter_bytes(8192):

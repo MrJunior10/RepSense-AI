@@ -1,0 +1,412 @@
+/* Composited rings share one timing language. Idle has no animation clock. */
+.shell .coach .discussion,
+.shell .week.companion .week-review,
+dialog.proposal,
+.shell .week .panel.week-progress,
+.shell .week .panel.weekly-target {
+  border: 1px solid #c2ded32c;
+  box-shadow:
+    inset 0 1px 0 #f1fff613,
+    0 13px 32px #0002;
+}
+.shell .coach .discussion {
+  background:
+    linear-gradient(142deg, #b8ebce0f, transparent 26%),
+    radial-gradient(ellipse at 50% 32%, #26372b 0, #101618 53%, #0e1113);
+}
+.shell .week.companion .week-review {
+  background:
+    linear-gradient(130deg, #d6ffe30d, transparent 30%),
+    radial-gradient(ellipse at 79% 42%, #234137, #141c1c 46%, #101416);
+}
+.intelligence,
+.companion-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  color: #c1ff54;
+  border-radius: 100%;
+  isolation: isolate;
+  transition:
+    color 0.38s,
+    opacity 0.38s,
+    transform 0.44s;
+  background:
+    radial-gradient(circle, #b0f92e2e, transparent 53%),
+    radial-gradient(circle, transparent 43%, #12180f66 48%, #adff4411 49%, transparent 66%);
+}
+.intelligence {
+  width: min(100%, clamp(184px, 19vw, 260px));
+}
+.workspace[data-discussing="true"] .intelligence {
+  width: min(100%, clamp(153px, 16vw, 216px));
+}
+.conversation .workspace[data-discussing="false"] .intelligence {
+  width: 100%;
+}
+.intelligence > svg,
+.companion-dial > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.intelligence:before {
+  content: "";
+  position: absolute;
+  inset: 20%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #fff 0%, currentColor 3%, transparent 41%),
+    radial-gradient(circle at 47% 52%, transparent 38%, #131d17 65%, #d9ff6f54);
+  box-shadow:
+    inset 0 0 26px #bbff4866,
+    0 0 25px #a9ff2a30;
+}
+.nucleus {
+  position: absolute;
+  inset: 39%;
+  border-radius: 100%;
+  background: radial-gradient(circle, #fff 12%, #faffdc 15%, currentColor 28%, transparent 69%);
+  transition: transform 0.09s ease-out;
+}
+.nucleus:after {
+  content: "";
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  border: 1px solid #f0ffb87a;
+  box-shadow:
+    0 0 16px #efffcb57,
+    inset 0 0 13px currentColor;
+}
+.sweep {
+  position: absolute;
+  inset: 10%;
+  border-radius: 100%;
+  background: conic-gradient(transparent 72%, #ceff783b 99%, #faffc7);
+  opacity: 0;
+  mask-image: radial-gradient(circle, transparent 22%, black 65%, transparent 70%);
+}
+.intelligence[data-phase="receive"] {
+  color: #87ffe2;
+}
+.intelligence[data-phase="emit"] .nucleus {
+  color: #e9ff80;
+}
+.intelligence[data-phase="fault"] {
+  color: #ffb699;
+}
+.intelligence[data-phase="hold"],
+.companion-dial[data-link="muted"] {
+  opacity: 0.57;
+  transform: scale(0.91);
+  color: #bac6be;
+}
+.wavefront {
+  position: absolute;
+  inset: 10%;
+  border-radius: 100%;
+  border: 1px solid currentColor;
+  opacity: 0;
+}
+.companion-dial {
+  float: right;
+  width: clamp(188px, 22vw, 270px);
+  margin: 18px 0 8px 24px;
+  color: #bcff77;
+  background: radial-gradient(circle, #1f3d31, #10201f 45%, #b7ff5917 46%, transparent 66%);
+}
+.companion-dial b {
+  position: absolute;
+  bottom: 24%;
+  font: 600 clamp(12px, 1.2vw, 16px) monospace;
+  letter-spacing: 0.15em;
+}
+.companion-dial .carrier {
+  position: absolute;
+  inset: 22% 20% 30%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4%;
+}
+.carrier i {
+  width: 3.5%;
+  border-radius: 20px;
+  background: linear-gradient(#f2ffc1, currentColor, #67d7bc);
+  box-shadow: 0 0 8px #93ff9040;
+}
+.companion-dial[data-link="finished"] {
+  color: #abc1ba;
+  opacity: 0.72;
+}
+.companion-dial[data-link="receive"] {
+  color: #8bffdb;
+}
+.companion-dial[data-link="connecting"] {
+  color: #ffe799;
+}
+.dial-hand {
+  position: absolute;
+  inset: 5.91%;
+  pointer-events: none;
+}
+.dial-hand:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  translate: -50% -50%;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 7px #cbff93;
+}
+.companion-dial[data-moving="true"] .dial-hand {
+  transition: transform 0.18s ease-out;
+}
+.companion .week-review .call-controls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.companion .week-review .call-controls button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 19px;
+  border-radius: 40px;
+  background: #273534;
+  color: #eafff6;
+  border: 1px solid #bceada47;
+}
+.companion .week-review .call-controls button:last-child {
+  background: #492b2b;
+  color: #ffd7cf;
+  border-color: #cf85854f;
+}
+.companion .week-review .call-controls button:hover {
+  border-color: currentColor;
+}
+@media (max-width: 720px) {
+  .companion-dial {
+    float: none;
+    margin: 12px auto;
+    width: min(100%, 192px);
+  }
+  .intelligence {
+    width: min(100%, 180px);
+  }
+}
+@keyframes revolution {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes propagate {
+  0% {
+    transform: scale(0.54);
+    opacity: 0;
+  }
+  36% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+@keyframes carrier-rise {
+  to {
+    transform: scaleY(0.63);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intelligence[data-moving="true"]:is(
+      [data-phase="receive"],
+      [data-phase="focus"],
+      [data-phase="emit"],
+      [data-phase="scan"]
+    )
+    .rotor {
+    will-change: transform;
+    animation: revolution 9s linear infinite;
+  }
+  .intelligence[data-moving="true"]:is(
+      [data-phase="receive"],
+      [data-phase="focus"],
+      [data-phase="emit"],
+      [data-phase="scan"]
+    )
+    .lens {
+    will-change: transform;
+    animation: revolution 13s linear infinite reverse;
+  }
+  .intelligence[data-moving="true"][data-phase="scan"] .sweep {
+    animation: revolution 2.25s linear infinite;
+    opacity: 1;
+  }
+  .intelligence[data-moving="true"]:is(
+      [data-phase="receive"],
+      [data-phase="emit"],
+      [data-phase="focus"]
+    )
+    .wavefront,
+  .companion-dial[data-moving="true"]:is(
+      [data-link="emit"],
+      [data-link="receive"],
+      [data-link="demo"],
+      [data-link="connecting"]
+    )
+    .wavefront {
+    animation: propagate 2.3s ease-out infinite;
+  }
+  /* Rehearsal signals the connection once, then leaves just the clock running. */
+  .companion-dial[data-moving="true"][data-link="demo"] .wavefront {
+    animation-duration: 1.45s;
+    animation-iteration-count: 1;
+  }
+  .intelligence[data-moving="true"][data-phase="focus"] .wavefront,
+  .companion-dial[data-moving="true"][data-link="connecting"] .wavefront {
+    animation-direction: reverse;
+  }
+  .intelligence[data-moving="true"][data-phase="emit"] .wavefront {
+    animation-duration: 1.35s;
+  }
+  .intelligence[data-moving="true"][data-phase] .echo,
+  .companion-dial[data-moving="true"][data-link] .echo {
+    animation-delay: -0.75s;
+  }
+  .companion-dial[data-moving="true"][data-link="emit"] .carrier i {
+    animation: carrier-rise 0.58s ease-in-out alternate infinite;
+  }
+}
+
+.week .insight-next,
+.shell .week .panel.weekly-target,
+.shell .week .panel.week-progress {
+  background:
+    linear-gradient(120deg, #b9e7ce0a, transparent 36%),
+    radial-gradient(ellipse at top left, #26332a, transparent 72%), #101415;
+  border-radius: 22px;
+}
+.week .insight-next {
+  padding: 22px;
+  border: 1px solid #d5ffbe2b;
+}
+.insight-next > span {
+  color: #c4f669;
+  font-size: 12px;
+  text-transform: uppercase;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+}
+.insight-next p {
+  font-size: 19px;
+  line-height: 1.3;
+  font-weight: 590;
+  letter-spacing: -0.025em;
+  margin: 10px 0 21px;
+}
+.insight-next .loop-link {
+  width: 100%;
+}
+.history-graph .columns {
+  background: repeating-linear-gradient(0deg, transparent 0 39px, #c2eae316 39px 40px);
+}
+.history-graph .column i {
+  border: 1px solid #d5e7ee16;
+}
+.history-graph .column i span {
+  border-radius: 20px;
+  background: linear-gradient(90deg, #749088, #a5bcaf 70%, #def5da);
+}
+.history-graph .column[aria-pressed="true"] i span {
+  background: linear-gradient(175deg, #efffb8, #c1fa40 22%, #659a3f);
+}
+.history-graph .column[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px #b7fa482b;
+}
+.history-graph .column:focus-visible {
+  outline: 2px solid #c1fa40;
+}
+.comparison {
+  display: block;
+  color: #b5c6bc;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.count-up,
+.column strong {
+  font-variant-numeric: tabular-nums;
+}
+.week .graph-head strong {
+  color: #e2ffb9;
+}
+.proposal-review section {
+  border-radius: 15px;
+  padding: 14px;
+  background: linear-gradient(125deg, #b3ff6710, #daf3e403);
+  box-shadow: inset 0 1px 0 #d1fbae24;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-insights="motion"] .week-progress,
+  [data-insights="motion"] .weekly-target,
+  [data-insights="motion"] .insight-next {
+    animation: enter-up 0.32s cubic-bezier(0.2, 0.8, 0.24, 1) backwards;
+  }
+  [data-insights="motion"] .week-progress {
+    animation-delay: 0.09s;
+  }
+  [data-insights="motion"] .insight-next {
+    animation-delay: 0.045s;
+  }
+  [data-insights="motion"] .history-graph .column i span {
+    animation: bar-grow 0.5s 0.1s ease-out backwards;
+    transform-origin: bottom;
+  }
+  [data-insights="motion"] .weekly-target .goal-ring g circle:last-child {
+    animation-duration: 0.58s;
+  }
+}
+[data-insights="static"] .history-graph .column i span,
+[data-insights="static"] .goal-ring g circle:last-child {
+  animation: none;
+  transition: none;
+}
+
+.shell .companion .week-review progress.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+}
+.shell .companion .week-review [role="status"]:not(:empty) {
+  color: #d9ffa1;
+  font-weight: 600;
+  font-size: 17px;
+}
+.shell .companion .week-review .companion-dial {
+  margin-bottom: 22px;
+}
+.shell .companion .week-review .call-controls {
+  gap: 8px;
+  clear: none;
+}
+@media (max-width: 720px) {
+  .shell .companion .week-review .call-controls button {
+    padding: 10px 12px;
+    min-height: 44px;
+  }
+}
+
+/* Empty panels still enter. Leave their zero values at rest. */
+[data-insights="motion"]:has(.empty-note) .goal-ring g circle:last-child,
+[data-insights="motion"] .week-progress:has(.empty-note) .history-graph .column i span {
+  animation: none;
+}

@@ -62,6 +62,9 @@ import { Listen } from "./voice/Voice";
 import "./shell.css";
 import "./conversation.css";
 
+const ProposalDialog = lazy(async () => ({
+  default: (await import("./planner/Proposal")).ProposalDialog,
+}));
 const Training = lazy(async () => ({ default: (await import("./training/Training")).Training }));
 const prompts = [
   { icon: Dumbbell, question: "How can I improve my squat form?" },
@@ -151,8 +154,20 @@ function Header({ connection }: { connection: Connection }) {
 
 function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
   const journal = useJournal();
+  const [proposal, propose] = useState<string | null>(null);
+  function planWithCoach() {
+    propose("");
+  }
+
   const notes = useNotes();
   const { page, navigate, leaveGuard } = useRoute(home);
+  const proposalPage = useRef(page);
+  useEffect(() => {
+    if (proposalPage.current !== page) {
+      proposalPage.current = page;
+      propose(null);
+    }
+  }, [page]);
   const [lesson, selectLesson] = useState<Lesson>("heel");
   function openLesson(id: Lesson) {
     selectLesson(id);
@@ -316,6 +331,7 @@ function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
         <DiscussionPanel
           key={`${revision}-${language}-${voice.mode}`}
           config={voice}
+          thinking={busy}
           language={language}
           thread={thread.filter((turn) => turn.mode === voice.mode)}
           disabled={busy || capturing}
@@ -557,6 +573,8 @@ function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
           page === "Progress & Insights" ? (
           <Planner
             view={page}
+            planWithCoach={connected ? planWithCoach : undefined}
+            trainCurl={() => train("bicep_curl")}
             openLesson={openLesson}
             notes={notes}
             languagePreference={language}
@@ -607,9 +625,14 @@ function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
                     <span>Your pace.</span>
                   </h1>
                   <div className="home-actions">
+                    {connected && (
+                      <button type="button" className="primary" onClick={planWithCoach}>
+                        Plan with Coach <ArrowRight size={18} />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="primary"
+                      className="coach-link"
                       onClick={() => train("bodyweight_squat")}
                     >
                       <Camera size={19} /> Start workout <ArrowRight size={18} />
@@ -659,6 +682,20 @@ function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
                 </p>
               </div>
             </div>
+            {!discussing && connected && (
+              <button
+                className="loop-link coach-loop"
+                type="button"
+                disabled={capturing || busy || talking}
+                onClick={() => {
+                  playback.current?.stop();
+                  propose(question.trim() || last?.question || "");
+                }}
+              >
+                {question.trim() || last ? "Plan from this message" : "Plan with Coach"}{" "}
+                <ArrowUpRight size={17} />
+              </button>
+            )}
             <div className="workspace grid items-start gap-5" data-discussing={discussing}>
               <section className="panel coach" aria-labelledby="coach-title">
                 {!discussing && (last || busy) && (
@@ -814,6 +851,21 @@ function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
               )}
             </div>
           </div>
+        )}
+        {proposal !== null && connected && (
+          <Suspense fallback={<p role="status">Opening planner…</p>}>
+            <ProposalDialog
+              store={journal}
+              mode={connection}
+              language={language}
+              initialText={proposal}
+              close={() => propose(null)}
+              openPlan={() => {
+                navigate("Workout Planner");
+                document.documentElement.scrollTop = 0;
+              }}
+            />
+          </Suspense>
         )}
       </main>
       <footer className="wrap flex items-center justify-center gap-2 text-center">

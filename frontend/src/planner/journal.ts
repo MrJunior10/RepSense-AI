@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiFetch, hosted } from "../access";
 import type { Language, Mode } from "../api";
 import library from "./library.json";
 
@@ -13,6 +14,7 @@ export function eligible(m: Move, p: Prefs) {
   );
 }
 export type Daily = {
+  override?: { slot: number; plan: Plan; original: Plan };
   date: string;
   kind: "rest" | "easier" | "upper" | "time";
   minutes?: 10 | 15 | 20;
@@ -203,6 +205,7 @@ function parse(raw: string): Journal {
 }
 function load() {
   try {
+    if (hosted) return { data: initial, saved: false, warning: "" };
     const raw = localStorage.getItem(key);
     if (raw !== null) return { data: parse(raw), saved: true, warning: "" };
     return { data: initial, saved: false, warning: "" };
@@ -225,6 +228,7 @@ export function useJournal() {
     return () => window.removeEventListener("storage", sync);
   }, []);
   function update(data: Journal, saved = state.saved) {
+    if (hosted) saved = false;
     if (saved) {
       try {
         localStorage.setItem(key, JSON.stringify(data));
@@ -243,7 +247,7 @@ export function useJournal() {
     if (all) setDaily(null);
     const data = all ? initial : state.data;
     try {
-      localStorage.removeItem(key);
+      if (!hosted) localStorage.removeItem(key);
       set({ data, saved: false, warning: "" });
     } catch {
       set({
@@ -258,6 +262,13 @@ export function useJournal() {
   const [chosen, choose] = useState<number | null>(null);
   const [minutes, setMinutes] = useState("");
   const plan = state.data.plan;
+  const adjustment = daily?.override;
+  const validDaily =
+    adjustment &&
+    (adjustment.original !== plan ||
+      state.data.log.some((e) => e.slot === adjustment.slot && e.date >= monday(new Date())))
+      ? null
+      : daily;
   useEffect(() => {
     if (plan) {
       setTranslation(null);
@@ -269,7 +280,7 @@ export function useJournal() {
     ...state,
     update,
     erase,
-    daily,
+    daily: validDaily,
     setDaily,
     language,
     setLanguage,
@@ -286,6 +297,7 @@ export class PlanError extends Error {}
 export async function requestPlan(mode: Mode, prefs: Prefs, signal: AbortSignal) {
   const data = await post("/api/plan", { ...prefs, mode }, signal);
   if (
+    !shape(data, "mode moves") ||
     data?.mode !== mode ||
     !validMoves(data.moves, 4) ||
     !data.moves.every((m: Move) => eligible(m, prefs))
@@ -316,7 +328,7 @@ export async function translate(
   return data.lines;
 }
 export async function post(path: string, body: object, signal: AbortSignal) {
-  const r = await fetch(path, {
+  const r = await apiFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

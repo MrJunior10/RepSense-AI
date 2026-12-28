@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { apiFetch } from "../access";
 import type { Connection } from "../api";
 
 function release(token: string) {
-  void fetch("/api/jobs", {
+  void apiFetch("/api/jobs", {
     method: "DELETE",
     headers: { "X-RepSense-Job": token },
     redirect: "error",
@@ -112,7 +113,7 @@ export function useJob(mode: Connection, kind: "sheet" | "dub") {
         ? "Could not confirm submission. A job may already exist. Check usage first."
         : "Processing failed. Check access and usage before trying again.";
     try {
-      const r = await fetch(kind === "sheet" ? "/api/import" : "/api/academy/dub", {
+      const r = await apiFetch(kind === "sheet" ? "/api/import" : "/api/academy/dub", {
         ...options,
         method: "POST",
         body,
@@ -142,7 +143,7 @@ export function useJob(mode: Connection, kind: "sheet" | "dub") {
       for (let i = 0; i < 100; i++) {
         await new Promise((resolve) => setTimeout(resolve, mode === "mock" ? 350 : 2000));
         signal.throwIfAborted();
-        const response = await fetch("/api/jobs/status", options);
+        const response = await apiFetch("/api/jobs/status", options);
         if (!response.ok) throw Error();
         const data = await response.json();
         signal.throwIfAborted();
@@ -152,7 +153,7 @@ export function useJob(mode: Connection, kind: "sheet" | "dub") {
           else {
             error =
               "Could not retrieve a valid audio file from the local backend. Check usage before resubmitting.";
-            const media = await fetch("/api/jobs/audio", options);
+            const media = await apiFetch("/api/jobs/audio", options);
             if (!media.ok || media.headers.get("content-type") !== "audio/wav") throw Error();
             const blob = await media.blob();
             signal.throwIfAborted();

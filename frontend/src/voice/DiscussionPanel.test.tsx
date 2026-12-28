@@ -89,7 +89,7 @@ test("live UI with simulated microphone gates consent, disconnects for speech an
   await screen.findByText("Listening");
   expect(screen.queryByLabelText("Fitness question")).toBeNull();
   expect(screen.queryByText("Quick prompts")).toBeNull();
-  expect(document.querySelector(".coach-orb")?.getAttribute("data-state")).toBe("Listening");
+  expect(document.querySelector(".intelligence")?.getAttribute("data-state")).toBe("Listening");
   expect(track.enabled).toBe(true);
   expect(getUserMedia).toHaveBeenCalledOnce();
   const receive = port.onmessage;
@@ -98,6 +98,7 @@ test("live UI with simulated microphone gates consent, disconnects for speech an
       receive?.({ data: new Int16Array(640).fill(level).buffer });
   });
   await screen.findByText("Speaking");
+  expect(document.querySelector(".intelligence")?.getAttribute("data-phase")).toBe("emit");
   expect(screen.getByText("Beginner exercise")).toBeTruthy();
   expect(sound.start).toHaveBeenCalledOnce();
   expect(track.enabled).toBe(false);

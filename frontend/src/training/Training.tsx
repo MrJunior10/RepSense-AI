@@ -17,9 +17,10 @@ import type { Config } from "../voice/api";
 import { WorkoutVoice } from "../voice/Voice";
 import { openCamera } from "./camera";
 import { Diagnostics, describe } from "./Diagnostics";
-import { ExercisePicker, SetupExample } from "./ExercisePicker";
+import { ExercisePicker } from "./ExercisePicker";
 import { framingText } from "./framing";
 import { overlay } from "./geometry";
+import { SetupExample } from "./SetupExample";
 import { clock, Summary, type TrainingProps } from "./Summary";
 import { Session } from "./session";
 import type { ExerciseId, Side, WorkoutSummary } from "./types";
@@ -333,10 +334,16 @@ export function Training(
                   aria-label="Mirrored local camera preview"
                 />
                 <canvas ref={canvas} hidden={!on || paused} aria-label="Estimated body joints" />
-                {!camera && <SetupExample id={exercise.id} arm={session.arm} />}
+                {!camera && (
+                  <SetupExample
+                    key={exercise.id + session.arm}
+                    id={exercise.id}
+                    arm={session.arm}
+                  />
+                )}
                 <span className="view-label" key={on ? guide.label : exercise.id}>
                   <ScanLine size={17} />
-                  {!camera ? "Setup example" : on ? guide.label : "Starting camera"}
+                  {!camera ? "Motion guide" : on ? guide.label : "Starting camera"}
                 </span>
                 {on && !setup && (
                   <div className="live-count" aria-live="polite" key={view.reps}>
@@ -361,6 +368,12 @@ export function Training(
                         <strong className={counting ? "text-lime" : "text-amber-200"}>
                           {counting ? "Counting reps" : "Counting off"} ·{" "}
                         </strong>
+                      )}
+                      {on && view.framing && !paused && (
+                        <span className="frame-readout">
+                          {view.framing.total - view.framing.missing.length}/{view.framing.total}{" "}
+                          required points in view ·{" "}
+                        </span>
                       )}
                       {on ? guide.tip : camera}
                     </div>

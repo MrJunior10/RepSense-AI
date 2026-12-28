@@ -461,7 +461,7 @@ function Tool({
       )}
       <div key={filters.muscles} className={find ? "catalog" : undefined}>
         {visible.map((m) => (
-          <article key={m}>
+          <article key={m} data-match={find && !!filters.muscles && eligible(m, prefs)}>
             {find && <MovementArt move={m} />}
             <strong>{names[m]}</strong>
             <p className="week-muted">

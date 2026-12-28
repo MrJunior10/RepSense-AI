@@ -1,5 +1,6 @@
 import { BookOpen, Check, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { hosted } from "../access";
 import { type Language, languages } from "../api";
 import type { Config } from "../voice/api";
 import { VoiceInput } from "../voice/Input";
@@ -14,7 +15,7 @@ const valid = (text: unknown): text is string =>
   !/[\p{Cc}]/u.test(text.replace(/[\r\n\t]/g, ""));
 function load() {
   try {
-    const raw = localStorage.getItem(notesKey);
+    const raw = hosted ? null : localStorage.getItem(notesKey);
     if (raw === null) return { notes: [] as Note[], saved: false, error: "" };
     if (raw.length > 600000) throw Error();
     const notes = JSON.parse(raw);
@@ -54,6 +55,10 @@ export function useNotes() {
   }, []);
   function commit(notes: Note[], saved = state.saved, remove = false) {
     try {
+      if (hosted) {
+        saved = false;
+        remove = false;
+      }
       if (saved) localStorage.setItem(notesKey, JSON.stringify(notes));
       else if (remove) localStorage.removeItem(notesKey);
       set({ notes, saved, error: remove || saved ? "" : state.error });
@@ -319,19 +324,21 @@ export function Reflections({
               : "Tab only. Reloading removes these reflections."}{" "}
             Journal storage is separate from Workout Planner. No audio is saved.
           </p>
-          <button
-            className="coach-link"
-            type="button"
-            disabled={!!notes.error && !notes.saved}
-            onClick={() => {
-              ask(null);
-              say("");
-              if (notes.saved) ask("stop");
-              else notes.commit(notes.notes, true);
-            }}
-          >
-            {notes.saved ? "Stop saving journal" : "Save journal on this browser"}
-          </button>
+          {!hosted && (
+            <button
+              className="coach-link"
+              type="button"
+              disabled={!!notes.error && !notes.saved}
+              onClick={() => {
+                ask(null);
+                say("");
+                if (notes.saved) ask("stop");
+                else notes.commit(notes.notes, true);
+              }}
+            >
+              {notes.saved ? "Stop saving journal" : "Save journal on this browser"}
+            </button>
+          )}
           <button
             type="button"
             className="week-clear"

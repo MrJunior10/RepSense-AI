@@ -3,6 +3,7 @@ import os
 import time
 from collections import deque
 from collections.abc import Callable
+from contextvars import ContextVar
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +21,7 @@ from .jobs import Gateway, Jobs, register_jobs
 from .mock import MockCoach
 from .models import Coach, CoachingRequest, CoachRequest, CoachResponse, Health
 from .planning import Planner, SamplePlanner, SarvamPlanner, register_planning
+from .proposal import register_proposal
 from .review import Gemma, register_review
 from .sarvam import ProviderError, SarvamCoach
 from .sheets import MAX_SHEET
@@ -66,26 +68,56 @@ def configured_voice(coach: Coach, injected: bool) -> VoiceProvider | None:
     return SarvamVoice(_live_key(), settings)
 
 
+demo_visitor = ContextVar("demo_visitor", default="")
+
+
 class RateLimit:
-    """One process-wide sliding window for this local, single-user demo."""
+    """Existing local/live ceilings. Hosted samples also isolate visitor counters."""
 
     def __init__(self, per_minute: int = REQUESTS_PER_MINUTE, ceiling: int | None = None):
         self.calls: deque[float] = deque()
         self.per_minute = per_minute
         self.ceiling = ceiling
-        self.total = 0
+        self._total = 0
+        self.visitors: dict[str, tuple[float, RateLimit]] = {}
+
+    @property
+    def total(self):
+        visitor = demo_visitor.get()
+        if not visitor:
+            return self._total
+        return self.visitors[visitor][1]._total if visitor in self.visitors else 0
 
     def acquire(self) -> None:
         now = time.monotonic()
         while self.calls and now - self.calls[0] >= 60:
             self.calls.popleft()
-        if self.ceiling is not None and self.total >= self.ceiling:
+        visitor = demo_visitor.get()
+        if visitor:
+            if len(self.calls) >= self.per_minute * 16:
+                raise HTTPException(429, "Demo busy. Try again later.")
+            self.visitors = {k: v for k, v in self.visitors.items() if now - v[0] < 1200}
+            if visitor not in self.visitors:
+                if len(self.visitors) >= 256:
+                    raise HTTPException(429, "Demo session limit reached.")
+                self.visitors[visitor] = (now, RateLimit(self.per_minute, self.ceiling))
+            counter = self.visitors[visitor][1]
+            self.visitors[visitor] = (now, counter)
+            counter._take(now)
+            self.calls.append(now)
+            return
+        self._take(now)
+
+    def _take(self, now):
+        while self.calls and now - self.calls[0] >= 60:
+            self.calls.popleft()
+        if self.ceiling is not None and self._total >= self.ceiling:
             raise HTTPException(429, "Local request allowance reached.")
         if len(self.calls) >= self.per_minute:
             wait = math.ceil(60 - (now - self.calls[0]))
             raise HTTPException(429, "Too many coaching requests.", {"Retry-After": str(wait)})
         self.calls.append(now)
-        self.total += 1
+        self._total += 1
 
 
 def create_app(
@@ -98,11 +130,16 @@ def create_app(
     jobs: Jobs | None = None,
     gemma: Gemma | None = None,
     companion: Samvaad | None = None,
+    hosted_host: str | None = None,
+    public_demo: bool = False,
 ) -> FastAPI:
     provider = coach if coach is not None else configured_coach()
     limit = RateLimit()
     api = FastAPI(title="RepSense AI", version="0.1.0", docs_url=None, redoc_url=None)
-    api.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"])
+    api.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=[hosted_host] if hosted_host else ["127.0.0.1", "localhost", "[::1]"],
+    )
 
     @api.middleware("http")
     async def guard_request(request: Request, call_next):
@@ -147,7 +184,7 @@ def create_app(
             response.headers["X-RepSense-Review"] = "on" if gemma else "off"
             response.headers["X-RepSense-Companion"] = companion_status
             response.headers["X-RepSense-Dubbing"] = jobs.dub_readiness()
-        elif mock_preview_only():
+        elif public_demo or mock_preview_only():
             response.headers["X-RepSense-Academy"] = "tone"
         return Health(mode=provider.mode)
 
@@ -183,6 +220,7 @@ def create_app(
             planner = SamplePlanner()
         elif coach is None:
             planner = SarvamPlanner(_live_key())
+    register_proposal(api, RateLimit(15))
     register_planning(
         api, planner, provider.mode, RateLimit(4, 20 if provider.mode == "live" else None)
     )
@@ -203,7 +241,8 @@ def create_app(
             },
             gateways,
         )
-    register_jobs(api, jobs)
+    api.state.jobs = jobs
+    register_jobs(api, jobs, tone_only=public_demo)
     if (
         gemma is None
         and coach is None
@@ -230,5 +269,7 @@ def create_app(
         and os.getenv("REPSENSE_COMPANION") == "on"
     ):
         companion_status = "check-voice" if speech is None else "check-settings"
-    register_companion(api, companion if provider.mode == "live" else None, RateLimit(3))
+    register_companion(
+        api, companion if provider.mode == "live" else None, RateLimit(3), hosted_host
+    )
     return api

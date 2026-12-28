@@ -117,7 +117,7 @@ class Jobs:
         self.mode = mode
         self.limits = limits
         self.gateways = gateways
-        self.active: dict[str, Job] = {}
+        self.active: dict[str | tuple[str, str], Job] = {}
         self.interval = interval if interval is not None else (5 if mode == "live" else 0.4)
         self.deadline = deadline
 
@@ -158,6 +158,7 @@ class Jobs:
         job = Job(kind)
         self.active[key] = job
         job.task = asyncio.create_task(self.run(job, payload))
+        req.state.accepted_task = job.task
         asyncio.get_running_loop().call_later(self.deadline + 300, self.expire, key, job.task)
         return {"state": "queued"}
 
@@ -211,10 +212,11 @@ def capability(req: Request):
     key = req.headers.get("x-repsense-job", "")
     if not re.fullmatch("[a-f0-9]{64}", key):
         raise HTTPException(404, "Job unavailable.")
-    return key
+    owner = getattr(req.state, "owner", None)
+    return (owner, key) if owner else key
 
 
-def register_jobs(api: FastAPI, jobs: Jobs):
+def register_jobs(api: FastAPI, jobs: Jobs, *, tone_only=False):
     @api.get("/api/import/example")
     async def sample():
         return Response(
@@ -252,6 +254,10 @@ def register_jobs(api: FastAPI, jobs: Jobs):
         return result
 
     async def lesson_audio(name):
+        if tone_only:
+            return await MockVoice().synthesize(
+                SpeechRequest(mode="mock", language="en", text="Test tone")
+            )
         try:
             return source(name)
         except FileNotFoundError:

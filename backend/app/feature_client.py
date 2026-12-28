@@ -42,7 +42,10 @@ class FeatureClient:
             ) as response:
                 if response.status_code in (401, 402, 403, 429):
                     raise HTTPException(503, "Check Sarvam access, credits and provider limits.")
-                if response.status_code != 200:
+                if (
+                    response.status_code != 200
+                    or response.headers.get("content-encoding", "identity") != "identity"
+                ):
                     raise ValueError("Unexpected provider status")
                 limit = 400000 if op == "embeddings" else 32768
                 data = bytearray()

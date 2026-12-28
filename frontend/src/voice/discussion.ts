@@ -58,6 +58,9 @@ export class Discussion {
     this.history = history.slice(-4);
     this.audio = audio;
   }
+  level() {
+    return this.audio.level?.() ?? 0;
+  }
   private update(state: State, changes: Partial<View> = {}) {
     clearTimeout(this.watchdog);
     this.view = { ...this.view, state, message: "", ...changes };

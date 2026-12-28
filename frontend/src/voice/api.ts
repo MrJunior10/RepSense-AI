@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { apiFetch } from "../access";
 import type { Connection, Language, Mode } from "../api";
 
 export type Limits = { turns: number; seconds: number; silence: number; phrase: number };
@@ -27,7 +28,7 @@ function unavailable(message: string): Discovery {
 }
 
 async function discover(mode: Mode, signal: AbortSignal): Promise<Discovery> {
-  const res = await fetch("/api/voice", {
+  const res = await apiFetch("/api/voice", {
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
@@ -113,7 +114,7 @@ async function post(
   body: Blob | string,
   headers: Record<string, string>,
 ) {
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     method: "POST",
     redirect: "error",
     cache: "no-store",

@@ -1,3 +1,214 @@
+.review-exit {
+  display: flex;
+  justify-content: center;
+  background: #161d11;
+  color: #c5fc56;
+  padding: 6px;
+}
+.review-exit button {
+  font-weight: 650;
+  padding: 6px 16px;
+}
+/* Adaptive planning */
+.loop-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 12px 18px;
+  color: #ceff6d;
+  background: linear-gradient(110deg, #222d1a, #151a15);
+  border: 1px solid #43582e;
+  border-radius: 15px;
+  font-weight: 650;
+}
+.loop-link:hover {
+  border-color: #c1fa40;
+}
+.coach-loop {
+  margin-bottom: 14px;
+}
+dialog.proposal {
+  width: min(94vw, 560px);
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: clamp(18px, 4vw, 30px);
+  background: radial-gradient(ellipse at 0% 0%, #26301c, transparent 52%), #111415;
+  color: #f5f6f4;
+  border: 1px solid #46543c;
+  border-radius: 26px;
+  box-shadow: 0 26px 64px #0007;
+}
+.proposal p {
+  margin-top: 0;
+}
+.proposal h2 {
+  font-family: Anton, sans-serif;
+  font-weight: 400;
+  text-transform: uppercase;
+  font-size: clamp(30px, 6vw, 46px);
+  letter-spacing: -0.02em;
+  margin-block: 15px;
+}
+.proposal h3 {
+  color: #c4fa50;
+  font-size: 15px;
+  font-weight: 650;
+}
+.proposal fieldset,
+.proposal-review {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.proposal label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.proposal textarea,
+.proposal select {
+  width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  color: #fff;
+  background: #0c0f10;
+  border: 1px solid #49504b;
+  font-size: 16px;
+}
+.proposal textarea {
+  min-height: 116px;
+  resize: vertical;
+}
+.proposal label.check-line {
+  grid-template-columns: 18px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.check-line input {
+  accent-color: #c1fa40;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+.proposal .primary {
+  width: 100%;
+  justify-content: center;
+  gap: 10px;
+  display: flex;
+  align-items: center;
+}
+.proposal .week-row:last-child {
+  margin-top: 16px;
+}
+.proposal .week-row button {
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.proposal-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 14px;
+}
+.proposal-samples {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.proposal .proposal-samples button {
+  font-size: 14px;
+  padding: 8px 12px;
+  border: 1px solid #47533d;
+  border-radius: 30px;
+  color: #cefa77;
+}
+.proposal-move {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 14px;
+  padding-block: 12px;
+  align-items: center;
+  border-bottom: 1px solid #ffffff20;
+}
+.proposal-move svg.motion-art {
+  margin: 0;
+  color: #c1fa40;
+  width: 56px;
+  height: 56px;
+}
+.proposal-move p {
+  font-size: 14px;
+  color: #c8cecc;
+}
+.proposal-review p[lang] {
+  font-size: 17px;
+  line-height: 1.65;
+}
+.proposal [role="alert"] {
+  color: #ffb5a2;
+  margin-top: 14px;
+}
+.frame-readout {
+  font-variant-numeric: tabular-nums;
+  color: #dadfd8;
+}
+.shell .discovery .catalog article[data-match="true"] {
+  border-top-color: #b5eb4e;
+  background: linear-gradient(180deg, #cbff550b, transparent 80%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .proposal-review,
+  .discovery .catalog article[data-match="true"] {
+    animation: enter-up 0.2s ease-out;
+  }
+}
+@media (max-width: 700px) {
+  dialog.proposal {
+    padding: 16px;
+    max-height: 94dvh;
+  }
+  .proposal h2 {
+    margin-block: 8px 14px;
+  }
+  .proposal-review,
+  .proposal fieldset {
+    gap: 12px;
+  }
+  .proposal-move {
+    grid-template-columns: 42px 1fr;
+    gap: 10px;
+    padding-block: 9px;
+  }
+  .proposal-move svg.motion-art {
+    width: 42px;
+    height: 42px;
+  }
+  .proposal-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .proposal-fields label {
+    min-width: 0;
+  }
+  .proposal-fields select {
+    font-size: 14px;
+    padding: 10px 5px;
+  }
+  .proposal-fields label:first-child {
+    grid-column: 1 / -1;
+  }
+  .conversation .coach-loop {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 14px;
+    margin-bottom: 6px;
+  }
+}
 /* Photography and interaction layers */
 .launch .spotlight {
   min-height: clamp(740px, 100svh, 1110px);
@@ -513,27 +724,6 @@
   right: 4%;
   rotate: 180deg;
 }
-.discussion .coach-orb {
-  width: clamp(190px, 19vw, 266px);
-  background:
-    radial-gradient(circle, #f3ffc9 1%, currentColor 2%, transparent 17%),
-    radial-gradient(
-      closest-side,
-      color-mix(in srgb, currentColor 30%, transparent),
-      transparent 86%
-    );
-  box-shadow:
-    0 0 65px #aaff3411,
-    inset 0 0 38px #d7ff8f0f;
-}
-.discussion .coach-orb i:after {
-  content: "";
-  position: absolute;
-  inset: 27%;
-  border-radius: 100%;
-  border: 1px solid currentColor;
-  opacity: 0.33;
-}
 .discussion-head strong {
   font-size: 24px;
   font-weight: 590;
@@ -573,34 +763,11 @@
 .conversation .orb-stage:before {
   display: none;
 }
-.workspace[data-discussing="true"] .discussion .coach-orb {
-  width: clamp(155px, 16vw, 220px);
-}
 .shell .week.companion .week-review {
   background: radial-gradient(ellipse at 79% 50%, #304128, #161c18 45%, #111414);
 }
 .companion .week-review:before {
   display: none;
-}
-.agent-channel {
-  float: right;
-  display: grid;
-  place-items: center;
-  color: #d4ff75;
-  width: clamp(130px, 18vw, 232px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  margin: 28px 0 5px 24px;
-  background: repeating-radial-gradient(circle, #c1fa401a 0 1px, transparent 2px 10px);
-  border: 1px solid #dbff7733;
-}
-.agent-channel svg {
-  background: #1b251c;
-  box-shadow: 0 0 0 18px #1b251c;
-  border-radius: 50%;
-}
-.agent-channel[data-open="true"] {
-  background-color: #465826;
 }
 /* Journal and real activity */
 .shell .week .writing {
@@ -895,19 +1062,9 @@
   .shell .coach .discussion {
     padding-block: 16px;
   }
-  .discussion .coach-orb {
-    width: 168px;
-  }
   .conversation .workspace[data-discussing="false"] .discussion-head .orb-stage {
     flex-basis: 68px;
     padding: 0;
-  }
-  .conversation .workspace[data-discussing="false"] .coach-orb {
-    width: 64px;
-  }
-  .agent-channel {
-    float: none;
-    margin: 18px auto;
   }
   .shell .week .weekly-target .goal-ring {
     width: 86px;

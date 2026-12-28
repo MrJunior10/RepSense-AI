@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
-import { curlExercise, exercises } from "./exercises";
-import type { ExerciseId, Side } from "./types";
+import { exercises } from "./exercises";
+import type { ExerciseId } from "./types";
 
 export function ExercisePicker({
   selected,
@@ -57,36 +57,6 @@ const diagrams = {
     },
   ],
 } as const;
-
-export function SetupExample({ id, arm }: { id: ExerciseId; arm: Side }) {
-  if (id === "bodyweight_squat")
-    return <img src="/squat.webp" alt="Side view of a bodyweight squat for camera positioning" />;
-  const exercise = id === "bicep_curl" ? curlExercise(arm) : exercises[id];
-  return (
-    <svg viewBox="0 0 640 400" role="img" className="motion-example">
-      <title>
-        {exercise.name} setup example. {exercise.description}
-      </title>
-      <path d="M320 100V318M46 340H594" stroke="currentColor" opacity=".16" strokeDasharray="5 6" />
-      {diagrams[id].map(({ head, path }, i) => (
-        <g key={path} transform={`translate(${i * 320 + 10},46)`} fill={i ? "#c1fa40" : "#e6e8ee"}>
-          <circle cx={head[0]} cy={head[1]} r={21} />
-          <path
-            d={path}
-            stroke={i ? "#c1fa40" : "#e6e8ee"}
-            strokeWidth="13"
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <text x="150" y="329" textAnchor="middle">
-            {i ? exercise.phases.peak : exercise.phases.start}
-          </text>
-        </g>
-      ))}
-    </svg>
-  );
-}
 
 export function MovementStrip({ choose }: { choose: (id: ExerciseId) => void }) {
   return (
