@@ -17,13 +17,23 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Re
 from starlette.websockets import WebSocket
 
 from . import demo
-from .ledger import LIFETIME, OPERATIONS, AccessRepository, Denied, Ledger, TemporaryLedger, digest
+from .ledger import (
+    LIFETIME,
+    OPERATIONS,
+    AccessRepository,
+    Denied,
+    Ledger,
+    TemporaryLedger,
+    Visitor,
+    digest,
+)
 from .main import create_app, demo_visitor
 from .mock import MockCoach
 from .voice import MockVoice
 from .weekly_connector import WeeklyBridge, unique
 
 COOKIE = "__Host-repsense"
+VISITOR_COOKIE = COOKIE + "-visitor"
 PUBLIC_TAGS = {
     b"utm_source",
     b"utm_medium",
@@ -139,6 +149,7 @@ class Hosted:
         if not HOST.fullmatch(host) or bool(repository) != bool(reviewers):
             raise RuntimeError("Check the exact HTTPS host and access configuration.")
         self.public = public
+        self.public_live = bool(public and repository.public_live)
         self.bridge = bridge
         self.roots = ("/review",) if public else ("/", "/index.html")
         self.cookie_name = COOKIE
@@ -187,11 +198,12 @@ class Hosted:
         socket = scope["type"] == "websocket"
         method = scope.get("method", "WS")
         headers = Headers(scope=scope)
+        visitor = self.public_live and (path in ("/", "/index.html") or path.startswith("/api/"))
         if headers.getlist("host") != [self.host]:
             raise Denied(400)
         if query := scope.get("query_string"):
             if (
-                self.store is not None
+                (self.store is not None and not visitor)
                 or socket
                 or method != "GET"
                 or path not in ("/", "/index.html")
@@ -205,12 +217,15 @@ class Hosted:
         ):
             raise Denied(400)
         if self.public and (
-            path in ("/review", "/login", "/mcp") or path.startswith("/review/api/") or socket
+            visitor
+            or path in ("/review", "/login", "/mcp")
+            or path.startswith("/review/api/")
+            or socket
         ):
             self.store.check_window()
             if path == "/mcp" and self.bridge and not socket:
                 return await self.bridge.external(Request(scope, receive))
-            if path.startswith("/review/api/") and not socket:
+            if path.startswith("/review/api/"):
                 path = path.removeprefix("/review")
                 scope = {**scope, "path": path, "raw_path": path.encode()}
         if (method not in ("GET", "HEAD") or "origin" in headers) and headers.get(
@@ -236,8 +251,19 @@ class Hosted:
                     raise Denied(404) from None
         req = WebSocket(scope, receive, send) if socket else Request(scope, receive)
         session = None
-        token = req.cookies.get(self.cookie_name, "")
-        if self.store:
+        token = req.cookies.get(VISITOR_COOKIE if visitor else self.cookie_name, "")
+        if visitor:
+            # The public cookie isolates jobs and quotas without a reviewer login.
+            # Derive the same view after a free-service cold start.
+            if not re.fullmatch("[a-f0-9]{64}", token):
+                if method != "GET" or path not in ("/", "/index.html", "/api/health"):
+                    raise Denied(403)
+                token = secrets.token_hex(32)
+            session = Visitor(
+                "visitor:" + digest(token), digest("view:" + token)[:32], self.store.until
+            )
+            state["owner"] = session.view
+        elif self.store:
             if method == "POST" and path == "/login":
                 return await self.sign_in(req)
             try:
@@ -259,17 +285,21 @@ class Hosted:
                 )
                 cookie(reply, "", 0)
                 return reply
-        if method == "GET" and path in self.roots:
+        if method == "GET" and (path in self.roots or (visitor and path in ("/", "/index.html"))):
             view = session.view if session else "demo"
             ttl = max(0, session.expires - int(time.time())) if session else 0
             flags = ""
-            if self.public:
+            if visitor:
+                flags = ' data-public="on"'
+            elif self.public:
                 ttl = min(ttl, max(0, self.store.until - int(time.time())))
                 flags = ' data-prefix="/review"'
                 if self.bridge and session.subject in self.bridge.keys.values():
                     flags += ' data-cowork="on"'
             meta = f'<meta name="repsense-hosted" content="{view}" data-ttl="{ttl}"{flags}>'
             reply = HTMLResponse(self.index.replace("<head>", "<head>" + meta, 1))
+            if visitor:
+                cookie(reply, token, ttl, VISITOR_COOKIE)
             if not session and not re.fullmatch("[a-f0-9]{64}", token):
                 cookie(reply, secrets.token_hex(32), 86400, self.cookie_name)
             return reply
@@ -286,7 +316,7 @@ class Hosted:
         if session and not socket and (method != "GET" or path.startswith("/api/jobs")):
             if headers.get("x-repsense-view") != session.view:
                 raise Denied(403)
-        if session and self.bridge and not socket and path == "/api/week":
+        if session and not visitor and self.bridge and not socket and path == "/api/week":
             return await self.bridge.authorize(req, session)
         operation = path.removeprefix("/api/")
         if socket:
@@ -300,7 +330,7 @@ class Hosted:
                     self.store.ready()
                     if self.public:
                         self.store.check_window()
-                    if self.store.lookup(token) != session:
+                    if not visitor and self.store.lookup(token) != session:
                         raise Denied(401)
 
             state["check_stream"] = check_stream
@@ -315,13 +345,14 @@ class Hosted:
             or (not session and method == "POST" and path == "/api/journal/sample")
         ):
             raise Denied(404)
-        visitor = demo_visitor.set(
-            "" if session else digest(token) if re.fullmatch("[a-f0-9]{64}", token) else "anonymous"
-        )
+        identity = ""
+        if visitor or not session:
+            identity = digest(token) if re.fullmatch("[a-f0-9]{64}", token) else "anonymous"
+        context = demo_visitor.set(identity)
         try:
             await self.api(scope, receive, send)
         finally:
-            demo_visitor.reset(visitor)
+            demo_visitor.reset(context)
 
     def release(self, state, rid):
         key = state.get("reservation")
@@ -361,6 +392,7 @@ class Hosted:
             self.public
             and scope["type"] == "http"
             and (scope["path"] in ("/", "/index.html") or scope["path"].startswith("/api/"))
+            and (not self.public_live or self.store.clock() >= self.store.until)
         ):
             return await self.public(scope, receive, send)
         scope.setdefault("state", {})
@@ -439,9 +471,12 @@ def create_service():
 
     if profile == "demo" and mode == "mock":
         return public_service()
-    temporary = profile == "hackathon"
+    public_live = profile == "public-live"
+    if public_live and os.getenv("REPSENSE_KEY_SOURCE") != "mount":
+        raise RuntimeError("Public live access requires mounted keys.")
+    temporary = profile == "hackathon" or public_live
     if (not temporary and profile != "reviewer") or mode != "live":
-        raise RuntimeError("Use demo with mock or reviewer/hackathon with live.")
+        raise RuntimeError("Use demo with mock or reviewer/hackathon/public-live with live.")
     try:
         reviewers = json.loads(os.environ["REPSENSE_REVIEWERS"], object_pairs_hook=unique)
         if not (
@@ -464,7 +499,7 @@ def create_service():
             until = int(os.environ["REPSENSE_UNTIL"])
             if until <= time.time():
                 return public_service()
-            ledger = TemporaryLedger(budget, costs, until)
+            ledger = TemporaryLedger(budget, costs, until, public_live=public_live)
             if "REPSENSE_COWORK_KEYS" in os.environ:
                 keys = json.loads(os.environ["REPSENSE_COWORK_KEYS"], object_pairs_hook=unique)
                 if not (
@@ -508,7 +543,7 @@ def create_service():
         except Exception:
             raise RuntimeError("Restore the authorized private Academy edition first.") from None
     return Hosted(
-        create_app(hosted_host=host, lessons=lessons),
+        create_app(hosted_host=host, lessons=lessons, public_live=public_live),
         host,
         ledger,
         reviewers,

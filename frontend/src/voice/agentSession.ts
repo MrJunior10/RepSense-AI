@@ -1,4 +1,4 @@
-import { apiFetch } from "../access";
+import { apiFetch, reviewPrefix } from "../access";
 import type { Language } from "../api";
 
 export const agentLanguages = {
@@ -176,7 +176,7 @@ export function companion(
         track.onended = () => finish("Microphone disconnected.");
       }
       update("Connecting · microphone on");
-      const url = new URL("/api/companion/stream", location.origin);
+      const url = new URL(`${reviewPrefix}/api/companion/stream`, location.origin);
       url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(url);
       socket = ws;

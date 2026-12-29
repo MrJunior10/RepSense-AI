@@ -57,6 +57,10 @@ class Session:
     expires: int
 
 
+class Visitor(Session):
+    """Anonymous browser identity, never a reviewer or Cowork principal."""
+
+
 class AccessRepository(Protocol):
     def ready(self) -> None: ...
     def login(self, subject: str | None) -> str: ...
@@ -87,6 +91,8 @@ def initialize(path: Path):
 
 
 class Ledger:
+    public_live = False
+
     def __init__(self, path: Path, budget: int, costs: dict[str, int], clock: Callable = time.time):
         if (
             not 0 < budget <= 1_100_000
@@ -173,7 +179,10 @@ class Ledger:
             now = int(self.clock())
             if db.execute("SELECT enabled FROM control WHERE id=1").fetchone() != (1,):
                 raise Denied(503)
-            if not db.execute(
+            if isinstance(session, Visitor):
+                if not self.public_live:
+                    raise Denied(403)
+            elif not db.execute(
                 "SELECT 1 FROM sessions WHERE subject=? AND view=? AND expires>?",
                 (subject, session.view, now),
             ).fetchone():
@@ -185,7 +194,7 @@ class Ledger:
                 coalesce(sum(amount) FILTER(WHERE subject=? AND at>=?),0),
                 count(*) FILTER(WHERE until>?), count(*) FILTER(WHERE until>? AND subject=?),
                 count(*) FILTER(WHERE at>?), count(*) FILTER(WHERE at>? AND subject=?),
-                count(*) FILTER(WHERE operation=?) FROM usage
+                count(*) FILTER(WHERE operation=? AND at>=?) FROM usage
             """,
                 (
                     now - 86400,
@@ -198,6 +207,7 @@ class Ledger:
                     now - 60,
                     subject,
                     operation,
+                    now - 86400 if self.public_live else 0,
                 ),
             ).fetchone()
             if (
@@ -226,13 +236,17 @@ class Ledger:
 class TemporaryLedger(Ledger):
     """One explicitly acknowledged, time-limited process. Never recreate a missing DB."""
 
-    def __init__(self, budget, costs, until, clock=time.time):
-        if not 0 < until - clock() <= 86400 or budget > 100_000:
+    def __init__(self, budget, costs, until, clock=time.time, *, public_live=False):
+        self.public_live = public_live
+        days = 14 if public_live else 1
+        if not 0 < until - clock() <= days * 86400 or (not public_live and budget > 100_000):
             raise ValueError("Invalid temporary window or allowance.")
         self.until = until
         self.directory = tempfile.TemporaryDirectory(prefix="repsense-")
         path = Path(self.directory.name) / "review.db"
         super().__init__(path, budget, costs, clock)
+        if public_live:
+            self.ceilings.update({"plan/review": 10, "import": 5, "companion/session": 10})
         initialize(path)
 
     def check_window(self):

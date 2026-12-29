@@ -150,9 +150,12 @@ def create_app(
     companion: Samvaad | None = None,
     hosted_host: str | None = None,
     public_demo: bool = False,
+    public_live: bool = False,
     lessons: dict[str, bytes] | None = None,
 ) -> FastAPI:
     provider = coach if coach is not None else configured_coach()
+    # Public deployments enforce shared daily ceilings in the hosted ledger.
+    single_attempt = 1 if provider.mode == "live" and not public_live else None
     limit = RateLimit()
     api = FastAPI(title="RepSense AI", version="0.1.0", docs_url=None, redoc_url=None)
     api.add_middleware(
@@ -258,7 +261,7 @@ def create_app(
         jobs = Jobs(
             provider.mode,
             {
-                "sheet": RateLimit(4, 1 if provider.mode == "live" else None),
+                "sheet": RateLimit(4, single_attempt),
                 "dub": RateLimit(4, dub_allowance() if "dub" in gateways else None),
             },
             gateways,
@@ -272,7 +275,7 @@ def create_app(
         and os.getenv("REPSENSE_GEMMA") == "on"
     ):
         gemma = Gemma(_live_key())
-    register_review(api, provider.mode, gemma, RateLimit(3, 1 if provider.mode == "live" else None))
+    register_review(api, provider.mode, gemma, RateLimit(3, single_attempt))
     if (
         companion is None
         and coach is None
@@ -294,6 +297,10 @@ def create_app(
     ):
         companion_status = "check-voice" if speech is None else "check-settings"
     register_companion(
-        api, companion if provider.mode == "live" else None, RateLimit(3), hosted_host
+        api,
+        companion if provider.mode == "live" else None,
+        RateLimit(3),
+        hosted_host,
+        repeatable=public_live,
     )
     return api

@@ -3,7 +3,8 @@ const session =
     ? null
     : document.querySelector<HTMLMetaElement>('meta[name="repsense-hosted"]');
 export const hosted = !!session;
-export const privateReview = hosted && session?.content !== "demo";
+const liveSession = hosted && session?.content !== "demo";
+export const privateReview = liveSession && session?.dataset.public !== "on";
 
 export const reviewPrefix = privateReview && session?.dataset.prefix === "/review" ? "/review" : "";
 export const weeklyBridge = !!reviewPrefix && session?.dataset.cowork === "on";
@@ -21,7 +22,7 @@ export function guardSession() {
   document.addEventListener("visibilitychange", check);
 }
 export async function apiFetch(path: string, options: RequestInit = {}) {
-  if (!privateReview || !session) return fetch(path, options);
+  if (!liveSession || !session) return fetch(path, options);
   if (!path.startsWith("/api/") || new URL(path, location.origin).origin !== location.origin)
     throw Error();
   const headers = new Headers(options.headers);

@@ -463,7 +463,9 @@ async def capture(ws, frames):
         frames.put_nowait(raw)
 
 
-def register_companion(api: FastAPI, provider: Samvaad | None, limit, hosted_host=None):
+def register_companion(
+    api: FastAPI, provider: Samvaad | None, limit, hosted_host=None, *, repeatable=False
+):
     origins = {"https://" + hosted_host} if hosted_host else ORIGINS
     pending = None
     used = False
@@ -507,6 +509,7 @@ def register_companion(api: FastAPI, provider: Samvaad | None, limit, hosted_hos
             return
         await ws.accept()
         code = 1008
+        acquired = False
         try:
             token = await asyncio.wait_for(ws.receive_text(), 3)
             if (
@@ -525,6 +528,7 @@ def register_companion(api: FastAPI, provider: Samvaad | None, limit, hosted_hos
             language = pending[3]
             pending = None
             used = True
+            acquired = True
             trace.mark("authorized")
             code = 1011
             frames = asyncio.Queue(maxsize=8)
@@ -540,6 +544,8 @@ def register_companion(api: FastAPI, provider: Samvaad | None, limit, hosted_hos
             if not hosted_host:
                 trace.report(exc, code)
         finally:
+            if acquired and repeatable:
+                used = False
             try:
                 await ws.close(code=code)
             except Exception:

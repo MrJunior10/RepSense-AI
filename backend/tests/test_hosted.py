@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app import demo
-from app.hosted import COOKIE, Hosted, create_service
+from app.hosted import COOKIE, VISITOR_COOKIE, Hosted, create_service
 from app.ledger import (
     OPERATIONS,
     Denied,
@@ -497,14 +497,15 @@ def test_restarted_window(sprint, monkeypatch):
     assert create_service().store is None
 
 
-def test_hosted_activation_isolates_agents(assets, monkeypatch):
+@pytest.mark.parametrize("profile", ["hackathon", "public-live"])
+def test_hosted_activation_isolates_agents(assets, monkeypatch, profile):
     from io import BytesIO
 
     import package_academy
     from app import main
 
     settings = {
-        "ACCESS": "hackathon",
+        "ACCESS": profile,
         "MODE": "live",
         "KEY_SOURCE": "mount",
         "EPHEMERAL": "accept-reset",
@@ -556,7 +557,18 @@ def test_hosted_activation_isolates_agents(assets, monkeypatch):
     captured = []
     monkeypatch.setattr(main, "Samvaad", lambda s, key: captured.append(key) or Injected())
     with TestClient(create_service(), base_url=ROOT) as c:
-        assert c.get("/api/health").json()["mode"] == "mock"
+        if profile == "public-live":
+            page = c.get("/")
+            assert "models-fixture" not in page.text and "agents-fixture" not in page.text
+            health = c.get("/api/health")
+            assert health.json()["mode"] == "live"
+            assert health.headers["x-repsense-companion"] == "on"
+            assert health.headers["x-repsense-review"] == "on"
+            assert health.headers["x-repsense-dubbing"] == "pinned"
+            assert c.get("/api/voice").json()["enabled"]
+            assert c.get("/api/academy/source/press").content == b"fixture"
+        else:
+            assert c.get("/api/health").json()["mode"] == "mock"
         assert c.get("/review/api/health").status_code == 401
         headers = review(c)
         health = c.get("/review/api/health", headers=headers)
@@ -634,9 +646,12 @@ def test_cowork_hosted_handshake_and_one_read(sprint, version):
         assert sprint.calls == 0
 
 
-def test_private_week(sprint):
+@pytest.mark.parametrize("profile", ["hackathon", "public-live"])
+def test_private_week(sprint, monkeypatch, profile):
     from app.weekly_connector import VERSION
 
+    monkeypatch.setenv("REPSENSE_ACCESS", profile)
+    monkeypatch.setenv("REPSENSE_KEY_SOURCE", "mount")
     with TestClient(create_service(), base_url=ROOT) as c:
         h = review(c)
         url = "/review/api/week"
@@ -706,3 +721,115 @@ def test_temporary_audio_mount_and_host_policy(sprint, monkeypatch, storage):
         review(c)
         assert c.get("/review" + path).content == b"private fixture"
         assert c.get(path).content != b"private fixture"
+
+
+@pytest.fixture
+def judging(sprint, monkeypatch):
+    from app import hosted
+
+    def injected(*args, **kwargs):
+        return (
+            create_app(*args, **kwargs) if args else create_app(sprint, companion=sprint, **kwargs)
+        )
+
+    monkeypatch.setattr(hosted, "create_app", injected)
+    for name, value in {
+        "ACCESS": "public-live",
+        "KEY_SOURCE": "mount",
+        "UNTIL": str(int(time.time()) + 7 * 86400),
+        "BUDGET_MILLI": "700000",
+        "COSTS_MILLI": json.dumps({k: 1000 for k in OPERATIONS}),
+        "DUB_MAX_JOBS": "5",
+    }.items():
+        monkeypatch.setenv("REPSENSE_" + name, value)
+    return create_service()
+
+
+def visit(c):
+    page = c.get("/?utm_source=judging")
+    assert 'data-public="on"' in page.text
+    assert "data-prefix" not in page.text and "data-cowork" not in page.text
+    assert COOKIE not in c.cookies
+    assert all(x in page.headers["set-cookie"] for x in ("HttpOnly", "SameSite=strict", "Secure"))
+    return {**ORIGIN, "x-repsense-view": re.search('content="([a-f0-9]{32})"', page.text)[1]}
+
+
+def test_public_judging_boundary(judging, sprint):
+    with TestClient(judging, base_url=ROOT) as c:
+        assert c.get("/api/health").json()["mode"] == "live"
+        assert c.post("/api/coach", headers=ORIGIN, json=CHAT).status_code == 403
+        h = visit(c)
+        assert c.get("/review/api/health").status_code == 401
+        assert c.post("/api/week", headers=h, json={}).status_code == 404
+        assert c.post("/mcp", json={}).status_code == 403
+        assert c.post("/api/coach", headers=ORIGIN, json=CHAT).status_code == 403
+        evil = {**h, "origin": "https://other.example"}
+        assert c.post("/api/coach", headers=evil, json=CHAT).status_code == 403
+        assert c.get("/?other=test").status_code == 400
+        c.cookies.clear()
+        assert c.post("/mcp", json={}).status_code == 401
+        other = visit(c)
+        assert other != h
+        assert c.post("/api/coach", headers=h, json=CHAT).status_code == 403
+        assert sprint.calls == 0
+        now = time.time()
+        judging.store.clock = lambda: now + 1800
+        assert c.post("/api/coach", headers=other, json=CHAT).status_code == 502
+        assert c.post("/api/coach", headers=other, json=CHAT).status_code == 200
+        judging.store.clock = lambda: now + 8 * 86400
+        assert c.get("/api/health").json()["mode"] == "mock"
+        assert c.post("/api/coach", headers=other, json=CHAT).status_code == 409
+        assert sprint.calls == 2
+
+
+def test_public_repeat_calls_and_private_socket(judging):
+    with TestClient(judging, base_url=ROOT) as c:
+        public = visit(c)
+        private = review(c)
+        for prefix, headers in (("", public), ("", public), ("/review", private)):
+            r = c.post(
+                prefix + "/api/companion/session",
+                headers={**headers, "x-repsense-start": "conversation"},
+                json={"mode": "live", "language": "Hindi", "confirmed": True},
+            )
+            assert r.status_code == 200 and r.json()["seconds"] == 45
+            stream = "wss://" + HOST + prefix + "/api/companion/stream"
+            name = COOKIE if prefix else VISITOR_COOKIE
+            ws_headers = {**ORIGIN, "cookie": name + "=" + c.cookies[name]}
+            with c.websocket_connect(stream, headers=ws_headers.copy()) as ws:
+                ws.send_text(r.json()["ticket"])
+                assert ws.receive_text() == "listening"
+                assert ws.receive()["code"] == 1000
+            with (
+                pytest.raises(WebSocketDisconnect),
+                c.websocket_connect(stream, headers=ws_headers),
+            ):
+                pass
+
+
+def test_public_limits_and_daily_renewal(judging):
+    from app.ledger import Visitor
+
+    store = judging.store
+    now = time.time()
+    store.clock = lambda: now
+    guest = Visitor("visitor:a", "view", store.until)
+    try:
+        for operation in ("import", "companion/session", "plan/review", "academy/dub"):
+            for _ in range(2):
+                key = store.reserve(guest, operation)
+                with pytest.raises(Denied):
+                    store.reserve(guest, operation)
+                store.finish(key)
+        with pytest.raises(Denied):
+            store.reserve(guest, "coach")
+        now += 61
+        for _ in range(3):
+            store.finish(store.reserve(guest, "import"))
+        with pytest.raises(Denied):
+            store.reserve(guest, "import")
+        now += 86401
+        store.finish(store.reserve(guest, "import"))
+        assert judging.api.state.jobs.limits["sheet"].ceiling is None
+    finally:
+        store.directory.cleanup()

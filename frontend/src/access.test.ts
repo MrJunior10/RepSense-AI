@@ -8,18 +8,27 @@ afterEach(() => {
 
 it.each([
   ["demo", "", "/api/health"],
+  ["visitor", "", "/api/health"],
   ["private", "", "/api/health"],
   ["private", "/review", "/review/api/health"],
 ])("routes %s sessions with prefix %s", async (view, prefix, path) => {
   const meta = document.createElement("meta");
   meta.name = "repsense-hosted";
   meta.content = view;
+  if (view === "visitor") meta.dataset.public = "on";
   meta.dataset.prefix = prefix;
   meta.dataset.cowork = "on";
   document.head.append(meta);
   const send = vi.fn().mockResolvedValue(Response.json({}));
   vi.stubGlobal("fetch", send);
   const access = await import("./access");
+  expect(access.privateReview).toBe(view === "private");
+  if (view === "visitor") {
+    const timer = vi.spyOn(window, "setTimeout");
+    access.guardSession();
+    expect(timer).not.toHaveBeenCalled();
+    timer.mockRestore();
+  }
   await access.apiFetch("/api/health");
   expect(send.mock.calls.at(0)?.[0]).toBe(path);
   expect(new Headers(send.mock.calls.at(0)?.[1]?.headers).get("X-RepSense-View")).toBe(

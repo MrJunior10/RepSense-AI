@@ -12,25 +12,25 @@ The accepted **RepSense Weekly Insights** Custom API uses personal Bearer authen
 
 The successful path is a Custom API call to `/mcp`. Native MCP connector registration was not verified. Never include credentials or private summaries in evidence.
 
-## Final owner deployment
+## Final owner deployment for public judging
 
 Local release checks passed for the frontend build, 15 targeted backend cases and a simulated hosted startup with the production frontend, isolated synthetic credentials and all three pinned Academy recordings. The local mock walkthrough covers plan approval, exercise guidance, a manually logged 12-minute session, progress and an easier Bengali follow-up. It does not demonstrate live provider responses or physical tracking.
 
 Keep the Free Docker service, `/readyz`, one worker, the existing invitation digest and the general Models secret file. The hosted key change must be in the selected build **before** enabling Companion. Add `SARVAM_VOICE_AGENTS_API_KEY` as a separate Render secret file containing the dedicated Voice Agents key. Missing or reused keys fail startup when the managed agent is configured. Add the three verified Academy files using step 3 below. Keep keys and file contents out of Git, chat, logs and recordings.
 
-**Use this final configuration instead of the earlier staging example below.** Retain both existing digest mappings, add one unique invitation digest and alias per judge, and replace the time and agent placeholders privately. These reservations are policy values, not provider prices. Verify the remaining budget before activation. One managed call, document import, independent review and dubbing job are each shared across all reviewers per process.
+**Use this block for the public judging release.** Keep the existing owner and Cowork mappings intact. Anyone with the public URL can spend credits. Check remaining promotional balance, provider caps and rights to publish the three Academy lessons before activation. The example allows 700 credits of reservations over seven days. Reduce it to fit the remaining approved budget. Provider charges can differ.
 
 ```dotenv
 REPSENSE_HOST=repsense-ai.onrender.com
 PORT=10000
-REPSENSE_ACCESS=hackathon
+REPSENSE_ACCESS=public-live
 REPSENSE_MODE=live
 REPSENSE_KEY_SOURCE=mount
 REPSENSE_EPHEMERAL=accept-reset
-REPSENSE_REVIEWERS=<existing owner mapping plus distinct judge digests>
+REPSENSE_REVIEWERS=<existing owner mapping unchanged>
 REPSENSE_COWORK_KEYS=<existing personal mapping unchanged>
-REPSENSE_UNTIL=<fresh Unix seconds up to 24 hours ahead>
-REPSENSE_BUDGET_MILLI=40000
+REPSENSE_UNTIL=<judging end as Unix seconds up to 14 days ahead>
+REPSENSE_BUDGET_MILLI=700000
 REPSENSE_COSTS_MILLI={"coach":1000,"plan":1000,"plan/translate":5000,"plan/review":2000,"voice/transcribe":1000,"voice/discussion":1000,"voice/synthesize":4000,"exercises/search":1000,"plan/adapt":1000,"journal/dictate":1000,"import":5000,"academy/dub":8000,"companion/session":5000}
 REPSENSE_VOICE=on
 REPSENSE_TTS_MODEL=bulbul:v3
@@ -43,7 +43,7 @@ REPSENSE_DOCUMENT_AI=on
 REPSENSE_PRIVATE_AUDIO=mount
 REPSENSE_DUBBING=on
 REPSENSE_DUB_STORAGE_HOST=saas-prod-studio-app.s3.amazonaws.com
-REPSENSE_DUB_MAX_JOBS=1
+REPSENSE_DUB_MAX_JOBS=5
 REPSENSE_COMPANION=on
 REPSENSE_AGENT_ORG=<organisation ID>
 REPSENSE_AGENT_WORKSPACE=<workspace ID>
@@ -53,7 +53,9 @@ REPSENSE_AGENT_POLICY=fitness-v1:1
 REPSENSE_AGENT_WS_HOST=apps.sarvam.ai
 ```
 
-Use the approved commit, stage Render variables with **Save only**, then manually deploy that exact revision. Keep `REPSENSE_HOST=repsense-ai.onrender.com`, `PORT=10000`, `REPSENSE_ACCESS=hackathon`, `REPSENSE_MODE=live`, `REPSENSE_KEY_SOURCE=mount`, `REPSENSE_EPHEMERAL=accept-reset` and `REPSENSE_REVIEWERS` unchanged. Set a fresh expiry immediately before deployment, at most 24 hours from now. Verify public mock, anonymous reviewer denial and signed-in live health. The signed-in health response should report `X-RepSense-Companion: on`, `X-RepSense-Review: on` and `X-RepSense-Dubbing: pinned`. Health checks do not prove paid functionality. For rollback, restore demo/mock, remove private settings and mounts, and redeploy.
+For seven days use `[DateTimeOffset]::UtcNow.AddDays(7).ToUnixTimeSeconds()`. Push with `[skip render]`, use **Save only** for environment edits and manually deploy the new commit. Check that `/api/health` shows live, Companion and Review on, Dubbing pinned, and anonymous `/review/api/health` returns 401. Health checks establish configuration only. At expiry the public workspace returns to mock. To stop public spending earlier while retaining private Cowork access, restore `hackathon` with a fresh expiry under 24 hours and a budget of at most 100000 milli-credits, then redeploy.
+
+The temporary ledger reserves at most 100 credits globally and 40 per browser per rolling 24 hours. It allows 16 reservations per minute globally, eight per browser, two concurrent operations globally and one per browser. Shared rolling 24-hour ceilings include ten managed calls, ten independent reviews, five document imports and five dubs. Existing consent and per-feature rate limits apply. Clearing cookies changes browser identity. A restart or free-service spin-down resets the entire ledger, including cumulative usage. Monitor actual provider spend and reconcile before any extension.
 
 ## Evidence and owner acceptance
 
@@ -73,7 +75,7 @@ The [historical evidence](SARVAM_PRODUCTS.md) is owner-reported. Each row has of
 | Voice Agents | Committed multilingual v1. Owner confirmed local live acceptance passed. Implementation frozen at checkpoint `9c4b3eb`. | Yes, local | Pending | Retain the accepted implementation. |
 | Cowork | Private Custom API using the one-use grant and a separate personal token. | Yes | Owner confirmed live acceptance | Frozen. Keep the existing key-to-owner mapping. |
 
-**Judge sequence.** Use a private window at `https://repsense-ai.onrender.com/review` only after activation. Send an individual invitation separately via a private channel. Never put it in the URL. Consent and confirm live mode. No account registration. The session lasts up to 20 minutes and a second login with the same invitation replaces it. Finish with **End live review**. Work is tab-local, so avoid reloads.
+**Judge sequence.** Open [RepSense AI](https://repsense-ai.onrender.com/) and confirm live mode. Public visitors need no invitation and have no 20-minute timeout. Work is tab-local. Use the separate private `/review` session only for authorized owner actions such as the single-use Cowork grant.
 
 1. In AI Coach ask “I have 15 minutes, no equipment and want beginner strength training. What should I do?” Follow with “Can you explain the second movement in Hindi?” Check context, relevance and language. Avoid medical prompts.
 2. Choose **Plan with Coach**, review the recognized choices and correct them. Request a proposal. Verify the planner is unchanged until applying. The intent parser, explanations, schedule and dose are local. 105B chooses eligible movements.
@@ -87,7 +89,9 @@ The [historical evidence](SARVAM_PRODUCTS.md) is owner-reported. Each row has of
 - **Voice Agents.** Follow the [multilingual policy and local startup instructions](COMPANION_INSTRUCTIONS.md). Review all eleven greetings and the agent's language allowlist before binding the approved version. One 45 s call is one pulse, ₹3.50 on the documented pay-as-you-go rate.
 - **Cowork.** Retain the accepted personal Custom API, 60-second read grant and server-side consent checks. Never share the owner token with reviewers.
 
-## One free Render Docker service
+## Earlier private staging procedure and secret file preparation
+
+For public judging use the final settings above. Steps 2 and 3 below describe the general key and recording formats. The private staging settings and invitation steps apply only to the earlier restricted deployment.
 
 **Additional hosting target ₹0** within [Free limits](https://render.com/docs/free). Retain the existing service, URL, Free instance, Dockerfile, default command, one process, health check `/readyz`, no disk or database. Confirm available workspace hours, bandwidth/build allowance and no chargeable overages. Cold starts and idle spin-down are expected. Do not use keep-alives. Verify TLS, exact Host, secure cookies, WebSocket upgrade, no ingress body/header capture, limits and no POST retries before inviting reviewers.
 
@@ -179,7 +183,7 @@ Set-Location '..\backend'
 .\.venv\Scripts\python.exe -m uvicorn app.demo:create_demo --factory --host 127.0.0.1 --port 8090 --no-access-log --no-proxy-headers --ws none
 ```
 
-Open [local mock](http://127.0.0.1:8090/#overview). After an approved deployment, run in a second window. Expect 204, 204, mock, 200. In a private browser verify the live login appears only at /review when enabled, an anonymous /review/api/health fails, the public root stays mock even after signing in, and ending the review invalidates private calls.
+Open [local mock](http://127.0.0.1:8090/#overview). After an approved deployment, run in a second window. Expect 204, 204, live, 200 for public judging or 204, 204, mock, 200 for private staging. Verify that the private login appears only at /review and anonymous /review/api/health fails.
 
 ```powershell
 $base = 'https://repsense-ai.onrender.com'
