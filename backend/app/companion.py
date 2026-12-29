@@ -541,8 +541,7 @@ def register_companion(
             if not hosted_host:
                 trace.report(None, code)
         except Exception as exc:
-            if not hosted_host:
-                trace.report(exc, code)
+            trace.report(exc, code)
         finally:
             if acquired and repeatable:
                 used = False
