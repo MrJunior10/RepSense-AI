@@ -27,7 +27,7 @@ from .ledger import (
     Visitor,
     digest,
 )
-from .main import create_app, demo_visitor
+from .main import RateLimit, create_app, demo_visitor
 from .mock import MockCoach
 from .voice import MockVoice
 from .weekly_connector import WeeklyBridge, unique
@@ -151,6 +151,7 @@ class Hosted:
         self.public = public
         self.public_live = bool(public and repository.public_live)
         self.bridge = bridge
+        self.cowork_demo_limit = RateLimit(60)
         self.roots = ("/review",) if public else ("/", "/index.html")
         self.cookie_name = COOKIE
         if public:
@@ -238,6 +239,25 @@ class Hosted:
             raise Denied(403)
         if socket and (not self.store or path != "/api/companion/stream"):
             raise Denied(403)
+        # Fixed public example only. Never resolve a visitor, private grant or provider.
+        if path == "/api/cowork/demo" and (visitor or not self.store):
+            if method != "GET":
+                return Response(status_code=405, headers={"Allow": "GET"})
+            if "transfer-encoding" in headers or headers.get("content-length", "0") != "0":
+                raise Denied(400)
+            try:
+                self.cowork_demo_limit.acquire()
+            except HTTPException as exc:
+                raise Denied(exc.status_code) from None
+            return JSONResponse(
+                {
+                    "schema": "repsense.week.v1",
+                    "fictional": True,
+                    "currentPlannedSessions": 3,
+                    "loggedSessions": 2,
+                    "loggedMinutes": 27,
+                }
+            )
         state = scope.setdefault("state", {})
         if method in ("GET", "HEAD"):
             if path in ("/healthz", "/readyz"):

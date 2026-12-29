@@ -2,6 +2,10 @@
 
 **Render checkpoint `3ea0195`.** The owner verified readiness 204, public mock mode, protected review 401, MCP GET 405 and anonymous MCP POST 401. Cowork passed live acceptance via the personal Custom API. Keep its configuration frozen. The ten core integrations passed local live acceptance and still require hosted verification.
 
+### Public Cowork demonstration
+
+After deploying, open **Progress & Insights → Weekly review for Cowork → Setup instructions**. Copy the prompt, open Sarvam Cowork with your own account and run it in a new task. Verify a successful GET of [the public example](https://repsense-ai.onrender.com/api/cowork/demo) and a fictional result of 2 out of 3 sessions, 27 minutes and 66.7% of target. The endpoint serves only this fixed example, with a separate 60-read per minute limit. It cannot read personal drafts or authorize private access. If external fetching is unavailable, use the fictional file and instructions under **Manual Cowork handoff**. Record that as a manual review. Direct Cowork retrieval of this public endpoint awaits live confirmation.
+
 ### Cowork Custom API acceptance
 
 The accepted **RepSense Weekly Insights** Custom API uses personal Bearer authentication on `repsense-ai.onrender.com`. Retain the saved token, `REPSENSE_COWORK_KEYS` and its owner mapping. No re-registration or retest is required. The original fictional example prompt is retained for reference.

@@ -32,3 +32,25 @@
 .week-review button {
   white-space: normal;
 }
+.cowork-demo,
+.cowork-demo details,
+.cowork-demo [role="status"]:where(:not(:empty)) {
+  margin-top: 1rem;
+}
+.cowork-demo .week-actions {
+  gap: 0.5rem;
+  align-items: stretch;
+}
+.cowork-demo .week-actions > * {
+  margin: 0;
+}
+.cowork-demo svg,
+.cowork-demo [role="status"] {
+  color: var(--color-lime);
+  flex-shrink: 0;
+}
+.cowork-demo ol {
+  list-style: decimal;
+  margin: 0.75rem 0 0 1.25rem;
+  color: #d4d8d7;
+}

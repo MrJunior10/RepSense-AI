@@ -1,4 +1,4 @@
-import { ClipboardCheck, Download } from "lucide-react";
+import { ClipboardCheck, Copy, Download, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, weeklyBridge } from "../access";
 import type { Connection, Mode } from "../api";
@@ -243,6 +243,70 @@ export function WeeklyAccess({ summary }: { summary: string }) {
   );
 }
 
+const demoPrompt = `Use code to make one public HTTPS GET request to https://repsense-ai.onrender.com/api/cowork/demo without credentials, cookies, connectors, redirects or retries.
+Show the execution and HTTP status. Continue only for HTTP 200 with schema "repsense.week.v1" and fictional set to true. If unavailable or invalid, stop and report the failure.
+Label the result fictional. Report currentPlannedSessions, loggedSessions and loggedMinutes. Calculate the logged percentage of the target to one decimal place and suggest one practical scheduling improvement. Use only the returned data. Never invent missing values.`;
+
+function CoworkDemo() {
+  const [copy, setCopy] = useState<"idle" | "copied" | "manual">("idle");
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(demoPrompt);
+      setCopy("copied");
+    } catch {
+      setCopy("manual");
+    }
+  }
+  return (
+    <section className="tool-preview cowork-demo" aria-label="Public fictional demo">
+      <strong>Public demo · Fictional week</strong>
+      <p>
+        {sample.loggedSessions} of {sample.currentPlannedSessions} sessions logged ·{" "}
+        {sample.loggedMinutes} minutes ·{" "}
+        {((100 * sample.loggedSessions) / sample.currentPlannedSessions).toFixed(1)}% of target
+      </p>
+      <p>
+        Ask Cowork to review this fixed example. Your private draft stays here. The authenticated
+        connector is separate.
+      </p>
+      <div className="week-actions">
+        <button type="button" onClick={copyPrompt}>
+          <Copy size={16} aria-hidden="true" /> Copy demonstration prompt
+        </button>
+        <a
+          className="secondary-action"
+          href="https://indus.sarvam.ai/indus"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <ExternalLink size={16} aria-hidden="true" /> Open Sarvam Cowork
+        </a>
+      </div>
+      <div role="status">
+        {copy === "copied" && "Prompt copied. Paste it into a new Cowork task."}
+        {copy === "manual" && "Clipboard unavailable. Select and copy the prompt below."}
+      </div>
+      {copy === "manual" && <pre>{demoPrompt}</pre>}
+      <details>
+        <summary>Setup instructions</summary>
+        <ol>
+          <li>Copy the prompt and open Sarvam Cowork in a new tab.</li>
+          <li>
+            Sign in with your own Sarvam account. No RepSense invitation or API key is needed.
+          </li>
+          <li>
+            Start a new Cowork task, paste the prompt and run it. Check the returned totals above.
+          </li>
+        </ol>
+        <p>
+          If Cowork cannot fetch the sample, use Review instructions and Fictional example under
+          Manual Cowork handoff below. This is a file review only.
+        </p>
+      </details>
+    </section>
+  );
+}
+
 export function WeeklyExport({ log, planned }: { log: Entry[]; planned: number }) {
   const [note, edit] = useState("");
   const [time, shareTime] = useState(true);
@@ -271,9 +335,11 @@ export function WeeklyExport({ log, planned }: { log: Entry[]; planned: number }
       <summary>
         <Download size={18} /> Weekly review for Cowork
       </summary>
+      <CoworkDemo />
+      <h3>Private weekly draft</h3>
       <p>
-        This week · private draft. The target is your current template. Earlier logs may reflect
-        another plan. Correct the log in Activity before exporting.
+        The target is your current template. Earlier logs may reflect another plan. Correct the log
+        in Activity before exporting.
       </p>
       <label>
         <input type="checkbox" checked={target} onChange={(e) => shareTarget(e.target.checked)} />{" "}

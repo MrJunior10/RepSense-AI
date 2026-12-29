@@ -754,6 +754,38 @@ def visit(c):
     return {**ORIGIN, "x-repsense-view": re.search('content="([a-f0-9]{32})"', page.text)[1]}
 
 
+def test_public_cowork_demo_is_fixed_and_isolated(judging, sprint):
+    path = "/api/cowork/demo"
+    with TestClient(judging, base_url=ROOT) as c:
+        response = c.get(path)
+        assert response.status_code == 200
+        assert response.json() == {
+            "schema": "repsense.week.v1",
+            "fictional": True,
+            "currentPlannedSessions": 3,
+            "loggedSessions": 2,
+            "loggedMinutes": 27,
+        }
+        assert not c.cookies
+        assert c.get("/review/api/cowork/demo").status_code == 401
+        assert c.get(path + "?user=owner").status_code == 400
+        assert c.request("GET", path, content=b"{}").status_code == 400
+        assert c.get(path, headers={"host": "other.example"}).status_code == 400
+        for method in ("POST", "PUT", "DELETE"):
+            assert c.request(method, path, headers=ORIGIN).status_code == 405
+        visit(c)
+        assert c.get(path).json() == response.json()
+        review(c)
+        assert c.get(path).json() == response.json()
+        assert not judging.bridge.grants
+        assert sprint.calls == 0
+        judging.cowork_demo_limit.per_minute = 3
+        assert c.get(path).status_code == 429
+        assert c.get("/api/health").json()["mode"] == "live"
+        with judging.store.transaction() as db:
+            assert db.execute("SELECT count(*) FROM usage").fetchone() == (0,)
+
+
 def test_public_judging_boundary(judging, sprint):
     with TestClient(judging, base_url=ROOT) as c:
         assert c.get("/api/health").json()["mode"] == "live"

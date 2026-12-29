@@ -103,6 +103,35 @@ test("local weekly draft never reads journal or serializes dates and movements",
   expect(fetch).not.toHaveBeenCalled();
   expect(reads).not.toHaveBeenCalled();
 });
+test("Cowork demo copies only the public prompt and offers setup and manual fallback", async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(Error());
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  render(<WeeklyExport log={[]} planned={2} />);
+  fireEvent.click(screen.getByText("Weekly review for Cowork"));
+  fireEvent.change(screen.getByLabelText("Optional reflection"), {
+    target: { value: "Private reflection" },
+  });
+  expect(screen.getByText(/2 of 3 sessions logged · 27 minutes · 66.7%/)).toBeTruthy();
+  const link = screen.getByRole("link", { name: "Open Sarvam Cowork" });
+  expect(link.getAttribute("href")).toBe("https://indus.sarvam.ai/indus");
+  expect(link.getAttribute("rel")).toContain("noreferrer");
+  fireEvent.click(screen.getByText("Setup instructions"));
+  expect(screen.getByText(/Sign in with your own Sarvam account/)).toBeTruthy();
+  const copy = screen.getByRole("button", { name: "Copy demonstration prompt" });
+  fireEvent.click(copy);
+  await screen.findByText(/Prompt copied/);
+  const prompt = writeText.mock.calls[0]?.[0];
+  expect(prompt).toContain("https://repsense-ai.onrender.com/api/cowork/demo");
+  expect(prompt).toContain("fictional set to true");
+  expect(prompt).not.toMatch(/Private reflection|\/mcp|\/api\/week|Bearer|66\.7%/);
+  fireEvent.click(copy);
+  await screen.findByText(/Clipboard unavailable/);
+  expect(screen.getByText(/Use code to make one public/).textContent).toBe(prompt);
+  expect(screen.getByRole("button", { name: "Fictional example" })).toBeTruthy();
+  expect(fetch).not.toHaveBeenCalled();
+});
 test("mock rehearsal never requests audio or a session and ends on navigation", () => {
   const fetch = vi.fn(),
     onActive = vi.fn(),
