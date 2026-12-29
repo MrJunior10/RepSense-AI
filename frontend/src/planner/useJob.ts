@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "../access";
+import { apiFetch, limitMessage } from "../access";
 import type { Connection } from "../api";
 
 function release(token: string) {
@@ -142,7 +142,9 @@ export function useJob(mode: Connection, kind: "sheet" | "dub") {
               409: "Job active or provider changed. Check before resubmitting.",
               413: "File too large.",
               422: "Unsupported file or tutorial. Check the requirements.",
-              429: "Local allowance reached.",
+              429:
+                limitMessage(r) ??
+                "Job capacity reached. Discard completed jobs or wait for them to expire.",
               503: "Lesson audio unavailable. Check local Academy preparation.",
             } as Record<number, string>
           )[r.status] ?? error;

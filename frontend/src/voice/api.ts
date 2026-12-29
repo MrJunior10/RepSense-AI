@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetch } from "../access";
+import { apiFetch, limitMessage } from "../access";
 import type { Connection, Language, Mode } from "../api";
 
 export type Limits = { turns: number; seconds: number; silence: number; phrase: number };
@@ -122,7 +122,10 @@ async function post(
     headers,
     body,
   });
-  if (!response.ok) throw new SpeechError(messages[response.status] ?? "Speech request failed.");
+  if (!response.ok)
+    throw new SpeechError(
+      limitMessage(response) ?? messages[response.status] ?? "Speech request failed.",
+    );
   return response;
 }
 

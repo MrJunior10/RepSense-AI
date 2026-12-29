@@ -7,6 +7,32 @@ afterEach(() => {
 });
 
 it.each([
+  ["budget", "owner"],
+  ["day", "service has reached its 24-hour"],
+  ["personal-day", "browser"],
+  ["feature-day", "shared 24-hour"],
+  ["feature-total", "local allowance"],
+  ["busy", "Both processing slots"],
+  ["personal-busy", "current call"],
+  ["minute", "one minute"],
+  ["personal-minute", "this session"],
+  ["feature-minute", "this feature"],
+  ["visitors", "visitor capacity"],
+])("shows safe advice for %s planner limits", async (code, expected) => {
+  const { post } = await import("./planner/journal");
+  const reply = Response.json(
+    { detail: "private" },
+    { status: 429, headers: { "X-RepSense-Limit": code } },
+  );
+  const send = vi.fn().mockResolvedValue(reply);
+  vi.stubGlobal("fetch", send);
+  await expect(post("/api/plan/review", {}, new AbortController().signal)).rejects.toThrow(
+    expected,
+  );
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([
   ["demo", "", "/api/health"],
   ["visitor", "", "/api/health"],
   ["private", "", "/api/health"],

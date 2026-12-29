@@ -27,7 +27,7 @@ from .ledger import (
     Visitor,
     digest,
 )
-from .main import RateLimit, create_app, demo_visitor
+from .main import RateLimit, create_app, demo_visitor, reservation_state
 from .mock import MockCoach
 from .voice import MockVoice
 from .weekly_connector import WeeklyBridge, unique
@@ -369,9 +369,11 @@ class Hosted:
         if visitor or not session:
             identity = digest(token) if re.fullmatch("[a-f0-9]{64}", token) else "anonymous"
         context = demo_visitor.set(identity)
+        marker = reservation_state.set(state if not socket and "reservation" in state else None)
         try:
             await self.api(scope, receive, send)
         finally:
+            reservation_state.reset(marker)
             demo_visitor.reset(context)
 
     def release(self, state, rid):
@@ -381,7 +383,9 @@ class Hosted:
 
         def finish(task=None):
             try:
-                self.store.finish(key)
+                self.store.finish(
+                    key, rejected=state.get("local_rejection", False) and task is None
+                )
             except Denied:
                 event(rid, "lease_cleanup", 503, 0)
 
@@ -421,12 +425,20 @@ class Hosted:
         socket = scope["type"] == "websocket"
         status = 500
         sent = False
+        limit = None
 
         async def output(message):
             nonlocal status, sent
             if message["type"] == "http.response.start":
                 sent = True
                 status = message["status"]
+                state = scope["state"]
+                if (
+                    "reservation" in state
+                    and not state.get("passed_gate")
+                    and status in (400, 403, 404, 409, 411, 413, 415, 422, 429)
+                ):
+                    state["local_rejection"] = True
                 secure(message, rid, self.host, scope["path"], bool(self.store))
             elif message["type"] == "websocket.close":
                 sent = True
@@ -442,6 +454,7 @@ class Hosted:
                     return
             except Denied as exc:
                 status = exc.status
+                limit = exc.limit
             except TimeoutError:
                 status = 504
             except Exception:
@@ -456,7 +469,8 @@ class Hosted:
                         403: "Access denied.",
                         404: "Unavailable.",
                     }.get(status, "Request unavailable.")
-                    await JSONResponse({"detail": detail}, status_code=status)(
+                    headers = {"X-RepSense-Limit": limit} if limit else {}
+                    await JSONResponse({"detail": detail}, status_code=status, headers=headers)(
                         scope, receive, output
                     )
         finally:

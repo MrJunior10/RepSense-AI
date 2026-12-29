@@ -46,8 +46,9 @@ def dub_allowance() -> int:
 
 
 class Denied(Exception):
-    def __init__(self, status=429):
+    def __init__(self, status=429, *, limit=None):
         self.status = status
+        self.limit = limit
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ class AccessRepository(Protocol):
     def lookup(self, token: str) -> Session: ...
     def logout(self, token: str) -> None: ...
     def reserve(self, session: Session, operation: str) -> str: ...
-    def finish(self, reservation: str) -> None: ...
+    def finish(self, reservation: str, *, rejected: bool = False) -> None: ...
 
 
 def digest(token: str) -> str:
@@ -187,6 +188,8 @@ class Ledger:
                 (subject, session.view, now),
             ).fetchone():
                 raise Denied(401)
+            # Rejected local requests still count for abuse protection for one minute.
+            db.execute("DELETE FROM usage WHERE amount=0 AND at<=?", (now - 60,))
             spent, day, user, active, busy, recent, person, count = db.execute(
                 """
                 SELECT coalesce(sum(amount),0),
@@ -194,7 +197,7 @@ class Ledger:
                 coalesce(sum(amount) FILTER(WHERE subject=? AND at>=?),0),
                 count(*) FILTER(WHERE until>?), count(*) FILTER(WHERE until>? AND subject=?),
                 count(*) FILTER(WHERE at>?), count(*) FILTER(WHERE at>? AND subject=?),
-                count(*) FILTER(WHERE operation=? AND at>=?) FROM usage
+                count(*) FILTER(WHERE operation=? AND amount>0 AND at>=?) FROM usage
             """,
                 (
                     now - 86400,
@@ -210,27 +213,35 @@ class Ledger:
                     now - 86400 if self.public_live else 0,
                 ),
             ).fetchone()
-            if (
-                spent + amount > self.budget
-                or day + amount > min(self.budget, 100_000)
-                or user + amount > min(self.budget, 40_000)
-                or active >= 2
-                or busy
-                or recent >= 16
-                or person >= 8
-                or count >= self.ceilings[operation]
-            ):
-                raise Denied()
+            if spent + amount > self.budget:
+                raise Denied(limit="budget")
+            if day + amount > 100_000:
+                raise Denied(limit="day")
+            if user + amount > (80_000 if isinstance(session, Visitor) else 40_000):
+                raise Denied(limit="personal-day")
+            if count >= self.ceilings[operation]:
+                raise Denied(limit="feature-day" if self.public_live else "feature-total")
+            if busy:
+                raise Denied(limit="personal-busy")
+            if active >= 2:
+                raise Denied(limit="busy")
+            if person >= 8:
+                raise Denied(limit="personal-minute")
+            if recent >= 16:
+                raise Denied(limit="minute")
             db.execute(
                 "INSERT INTO usage VALUES(?,?,?,?,?,?)",
                 (key, subject, operation, now, amount, now + 240),
             )
         return key
 
-    def finish(self, reservation):
-        # Only release concurrency. Never refund on failure, cancellation or timeout.
+    def finish(self, reservation, *, rejected=False):
+        # Only a confirmed local rejection can release spend. Keep uncertain outcomes.
         with self.transaction() as db:
-            db.execute("UPDATE usage SET until=0 WHERE id=?", (reservation,))
+            if rejected:
+                db.execute("UPDATE usage SET amount=0, until=0 WHERE id=?", (reservation,))
+            else:
+                db.execute("UPDATE usage SET until=0 WHERE id=?", (reservation,))
 
 
 class TemporaryLedger(Ledger):

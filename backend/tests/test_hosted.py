@@ -726,10 +726,21 @@ def test_temporary_audio_mount_and_host_policy(sprint, monkeypatch, storage):
 @pytest.fixture
 def judging(sprint, monkeypatch):
     from app import hosted
+    from app.planning import SamplePlanner
+    from app.review import Assessment
+
+    class OfflinePlan(SamplePlanner):
+        mode = "live"
+
+    class OfflineReview:
+        async def assess(self, plan):
+            return Assessment(strength="spacing", concerns=["time"], priority="pace")
 
     def injected(*args, **kwargs):
-        return (
-            create_app(*args, **kwargs) if args else create_app(sprint, companion=sprint, **kwargs)
+        if args:
+            return create_app(*args, **kwargs)
+        return create_app(
+            sprint, companion=sprint, planner=OfflinePlan(), gemma=OfflineReview(), **kwargs
         )
 
     monkeypatch.setattr(hosted, "create_app", injected)
@@ -850,18 +861,139 @@ def test_public_limits_and_daily_renewal(judging):
         for operation in ("import", "companion/session", "plan/review", "academy/dub"):
             for _ in range(2):
                 key = store.reserve(guest, operation)
-                with pytest.raises(Denied):
+                with pytest.raises(Denied) as failure:
                     store.reserve(guest, operation)
+                assert failure.value.limit == "personal-busy"
                 store.finish(key)
-        with pytest.raises(Denied):
+        with pytest.raises(Denied) as failure:
             store.reserve(guest, "coach")
+        assert failure.value.limit == "personal-minute"
         now += 61
         for _ in range(3):
             store.finish(store.reserve(guest, "import"))
-        with pytest.raises(Denied):
+        with pytest.raises(Denied) as failure:
             store.reserve(guest, "import")
+        assert failure.value.limit == "feature-day"
         now += 86401
         store.finish(store.reserve(guest, "import"))
         assert judging.api.state.jobs.limits["sheet"].ceiling is None
     finally:
         store.directory.cleanup()
+
+
+def test_local_rejections_keep_rate_only(judging):
+    with TestClient(judging, base_url=ROOT) as c:
+        headers = visit(c)
+        for path in ("plan/translate", "plan/review"):
+            assert c.post("/api/" + path, json={}, headers=headers).status_code == 422
+        assert c.post("/api/plan", content=b"x", headers=headers).status_code == 415
+        body = dict(mode="live", language="hi", moves=["squat", "roll", "heel", "press"])
+        for _ in range(4):
+            assert c.post("/api/plan/translate", json=body, headers=headers).status_code == 200
+        r = c.post("/api/plan/translate", json=body, headers=headers)
+        assert r.status_code == 429 and r.headers["x-repsense-limit"] == "feature-minute"
+        r = c.post("/api/coach", json=CHAT, headers=headers)
+        assert r.status_code == 429 and r.headers["x-repsense-limit"] == "personal-minute"
+        with judging.store.transaction() as db:
+            assert db.execute("SELECT count(*),sum(amount),sum(until) FROM usage").fetchone() == (
+                8,
+                4000,
+                0,
+            )
+
+
+def test_dispatched_rejection_is_retained(judging, monkeypatch):
+    from fastapi import HTTPException
+
+    from app.planning import SamplePlanner
+
+    async def refused(self, request):
+        raise HTTPException(429, "Provider refused")
+
+    monkeypatch.setattr(SamplePlanner, "translate", refused)
+    with TestClient(judging, base_url=ROOT) as c:
+        h = visit(c)
+        body = dict(mode="live", language="hi", moves=["squat", "roll", "heel", "press"])
+        r = c.post("/api/plan/translate", json=body, headers=h)
+        assert r.status_code == 429 and "x-repsense-limit" not in r.headers
+        with judging.store.transaction() as db:
+            assert db.execute("SELECT amount,until FROM usage").fetchone() == (1000, 0)
+
+
+def test_public_demo_twice_and_caps(judging):
+    from app.ledger import Visitor
+
+    store = judging.store
+    now = time.time()
+    store.clock = lambda: now
+    store.costs.update(
+        {
+            "plan/translate": 5000,
+            "plan/review": 2000,
+            "voice/synthesize": 4000,
+            "import": 5000,
+            "academy/dub": 8000,
+            "companion/session": 5000,
+        }
+    )
+    with TestClient(judging, base_url=ROOT) as c:
+        h = visit(c)
+        visitor = Visitor(
+            "visitor:" + digest(c.cookies[VISITOR_COOKIE]), h["x-repsense-view"], store.until
+        )
+        moves = ["squat", "roll", "heel", "press"]
+        translation = dict(mode="live", language="hi", moves=moves)
+        plan = dict(
+            mode="live",
+            goal="habit",
+            equipment="none",
+            level="beginner",
+            minutes=15,
+            days=2,
+            sessions=[
+                dict(
+                    weekday=i * 3,
+                    moves=[dict(exercise=m, sets=2, reps=6, rest=45, sheetCue=True) for m in pair],
+                )
+                for i, pair in enumerate((moves[:2], moves[2:]))
+            ],
+        )
+        # Use the actual hosted planner routes and simulate the other paid reservations.
+        for _ in range(2):
+            for op in (
+                "plan",
+                "exercises/search",
+                "plan/adapt",
+                "voice/transcribe",
+                "coach",
+                "voice/synthesize",
+                "journal/dictate",
+                "import",
+                "academy/dub",
+                "companion/session",
+                "plan",
+            ):
+                store.finish(store.reserve(visitor, op))
+                now += 12
+            assert c.post("/api/plan/translate", json=translation, headers=h).status_code == 200
+            assert c.post("/api/plan/review", json=plan, headers=h).status_code == 200
+            assert c.get("/api/cowork/demo").json()["fictional"]
+            now += 61
+        with store.transaction() as db:
+            assert db.execute("SELECT sum(amount) FROM usage").fetchone() == (72000,)
+        store.finish(store.reserve(visitor, "academy/dub"))
+        r = c.post("/api/plan/review", json=plan, headers=h)
+        assert r.status_code == 429 and r.headers["x-repsense-limit"] == "personal-day"
+        other = Visitor("visitor:other", "other", store.until)
+        for _ in range(4):
+            store.finish(store.reserve(other, "plan/translate"))
+        assert c.post("/api/coach", json=CHAT, headers=h).headers["x-repsense-limit"] == "day"
+        now += 86401
+        assert c.post("/api/plan/review", json=plan, headers=h).status_code == 200
+        assert store.budget == 700000
+        # Simulate older usage reaching the total cap, outside both daily limits.
+        with store.transaction() as db:
+            db.execute(
+                "INSERT INTO usage VALUES('older','prior','coach',?,598000,0)", (int(now) - 90000,)
+            )
+        assert c.post("/api/coach", json=CHAT, headers=h).headers["x-repsense-limit"] == "budget"

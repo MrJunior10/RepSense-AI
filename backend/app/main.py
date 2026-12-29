@@ -87,6 +87,7 @@ def configured_voice(coach: Coach, injected: bool) -> VoiceProvider | None:
 
 
 demo_visitor = ContextVar("demo_visitor", default="")
+reservation_state: ContextVar[dict | None] = ContextVar("reservation_state", default=None)
 
 
 class RateLimit:
@@ -113,11 +114,15 @@ class RateLimit:
         visitor = demo_visitor.get()
         if visitor:
             if len(self.calls) >= self.per_minute * 16:
-                raise HTTPException(429, "Demo busy. Try again later.")
+                raise HTTPException(
+                    429, "Demo busy. Try again later.", {"X-RepSense-Limit": "minute"}
+                )
             self.visitors = {k: v for k, v in self.visitors.items() if now - v[0] < 1200}
             if visitor not in self.visitors:
                 if len(self.visitors) >= 256:
-                    raise HTTPException(429, "Demo session limit reached.")
+                    raise HTTPException(
+                        429, "Demo session limit reached.", {"X-RepSense-Limit": "visitors"}
+                    )
                 self.visitors[visitor] = (now, RateLimit(self.per_minute, self.ceiling))
             counter = self.visitors[visitor][1]
             self.visitors[visitor] = (now, counter)
@@ -130,10 +135,20 @@ class RateLimit:
         while self.calls and now - self.calls[0] >= 60:
             self.calls.popleft()
         if self.ceiling is not None and self._total >= self.ceiling:
-            raise HTTPException(429, "Local request allowance reached.")
+            raise HTTPException(
+                429, "Local request allowance reached.", {"X-RepSense-Limit": "feature-total"}
+            )
         if len(self.calls) >= self.per_minute:
             wait = math.ceil(60 - (now - self.calls[0]))
-            raise HTTPException(429, "Too many coaching requests.", {"Retry-After": str(wait)})
+            raise HTTPException(
+                429,
+                "Too many coaching requests.",
+                {"Retry-After": str(wait), "X-RepSense-Limit": "feature-minute"},
+            )
+        # All metered HTTP handlers pass this gate before provider work can start.
+        state = reservation_state.get()
+        if state is not None:
+            state["passed_gate"] = True
         self.calls.append(now)
         self._total += 1
 

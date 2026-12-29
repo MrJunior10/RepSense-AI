@@ -1,4 +1,4 @@
-import { apiFetch, reviewPrefix } from "../access";
+import { apiFetch, limitMessage, reviewPrefix } from "../access";
 import type { Language } from "../api";
 
 export const agentLanguages = {
@@ -143,7 +143,8 @@ export function companion(
       if (!r.ok) {
         finish(
           r.status === 429
-            ? "Session limit reached."
+            ? (limitMessage(r) ??
+                "Voice session unavailable. Finish any active call or wait for a pending start to expire.")
             : "Companion disabled or unavailable. Check the backend configuration.",
         );
         return;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { apiFetch, hosted } from "../access";
+import { apiFetch, hosted, limitMessage } from "../access";
 import type { Language, Mode } from "../api";
 import library from "./library.json";
 
@@ -349,11 +349,14 @@ export async function post(path: string, body: object, signal: AbortSignal) {
   const messages: Record<number, string> = {
     409: "Provider changed. Reload before continuing.",
     422: "Check preferences and language.",
-    429: "Request limit reached. Wait a minute and check the local allowance.",
+    429: "Request limit reached. Check the service allowance before trying again.",
     502: "Could not verify the response. Your English plan is unchanged.",
     503: "Check backend access and available Sarvam credits.",
     504: "Request timed out. Check usage before trying again.",
   };
-  if (!r.ok) throw new PlanError(messages[r.status] ?? "Request failed. Check the backend.");
+  if (!r.ok)
+    throw new PlanError(
+      limitMessage(r) ?? messages[r.status] ?? "Request failed. Check the backend.",
+    );
   return await r.json();
 }

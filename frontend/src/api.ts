@@ -1,4 +1,4 @@
-import { apiFetch } from "./access";
+import { apiFetch, limitMessage } from "./access";
 import type { WorkoutSummary } from "./training/types";
 export const languages = {
   en: "English",
@@ -148,7 +148,9 @@ async function send(
       );
     }
     throw new CoachingError(
-      errors[response.status] ?? "The coach is unavailable. Check the backend.",
+      limitMessage(response) ??
+        errors[response.status] ??
+        "The coach is unavailable. Check the backend.",
     );
   }
   const data = await response.json();
