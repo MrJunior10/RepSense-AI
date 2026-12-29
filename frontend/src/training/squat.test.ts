@@ -191,3 +191,20 @@ test("feedback prioritizes interruptions and suppresses repeated cues", () => {
   feed.emit("complete", 700);
   expect(feed.current?.type).toBe("complete");
 });
+
+test("switching between stationary poses cannot simulate a squat", () => {
+  const { s, sequence, stand } = workout();
+  sequence(Array(21).fill(87));
+  stand();
+  expect(s.state.reps).toBe(0);
+  sequence(cycle);
+  expect(s.state.reps).toBe(1);
+});
+test("a stale squat cannot complete after a long bottom hold", () => {
+  const { s, sequence, stand } = workout();
+  sequence(cycle.slice(0, 14));
+  sequence(Array(155).fill(85), 100);
+  sequence(cycle.slice(14));
+  stand();
+  expect(s.state.reps).toBe(0);
+});

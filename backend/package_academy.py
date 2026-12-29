@@ -1,6 +1,7 @@
 """Offline private Academy transport. The checkout's pins are the trust anchor."""
 
 import argparse
+import base64
 import hashlib
 import json
 import tempfile
@@ -34,6 +35,19 @@ def installed():
             files[name] = file.read(500001)
     validate(files)
     return files
+
+
+def mounted(folder=Path("/etc/secrets")):
+    """Render text mounts, pinned in full before any lesson becomes available."""
+    files = {MANIFEST: academy.PINS.read_bytes()}
+    for name in FILES:
+        with (folder / (name + ".b64")).open("rb") as file:
+            encoded = file.read(670001)
+        if len(encoded) > 670000:
+            raise ValueError("Unexpected media size")
+        files[name] = base64.b64decode(encoded.strip(), validate=True)
+    validate(files)
+    return {name[:-4]: academy.pcm(files[name], 8) for name in FILES}
 
 
 def pack(path: Path):

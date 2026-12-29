@@ -4,6 +4,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from contextvars import ContextVar
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -18,6 +19,7 @@ from .diagnostics import Diagnostic
 from .feature_client import FeatureClient
 from .feature_routes import register_features
 from .jobs import Gateway, Jobs, register_jobs
+from .ledger import dub_allowance
 from .mock import MockCoach
 from .models import Coach, CoachingRequest, CoachRequest, CoachResponse, Health
 from .planning import Planner, SamplePlanner, SarvamPlanner, register_planning
@@ -42,7 +44,16 @@ def configured_coach() -> Coach:
 
 
 def _live_key() -> SecretStr:
-    key = os.getenv("SARVAM_API_KEY", "").strip()
+    if os.getenv("REPSENSE_KEY_SOURCE") == "mount":
+        try:
+            with Path("/etc/secrets/SARVAM_API_KEY").open("rb") as file:
+                key = file.read(1025).decode("ascii").strip()
+            if len(key) > 1023:
+                raise ValueError
+        except (OSError, ValueError):
+            raise RuntimeError("Check the live runtime mount.") from None
+    else:
+        key = os.getenv("SARVAM_API_KEY", "").strip()
     if (
         not key
         or key == "replace-with-backend-runtime-secret"
@@ -132,6 +143,7 @@ def create_app(
     companion: Samvaad | None = None,
     hosted_host: str | None = None,
     public_demo: bool = False,
+    lessons: dict[str, bytes] | None = None,
 ) -> FastAPI:
     provider = coach if coach is not None else configured_coach()
     limit = RateLimit()
@@ -232,17 +244,20 @@ def create_app(
         if coach is None and provider.mode == "live" and os.getenv("REPSENSE_DOCUMENT_AI") == "on":
             gateways["sheet"] = Gateway(_live_key())
         if coach is None and provider.mode == "live" and os.getenv("REPSENSE_DUBBING") == "on":
-            gateways["dub"] = Gateway(_live_key(), host=os.getenv("REPSENSE_DUB_STORAGE_HOST", ""))
+            storage = os.getenv("REPSENSE_DUB_STORAGE_HOST", "")
+            gateways["dub"] = Gateway(
+                _live_key(), host="" if storage == "api.sarvam.ai" else storage
+            )
         jobs = Jobs(
             provider.mode,
             {
-                kind: RateLimit(4, 1 if provider.mode == "live" else None)
-                for kind in ("sheet", "dub")
+                "sheet": RateLimit(4, 1 if provider.mode == "live" else None),
+                "dub": RateLimit(4, dub_allowance() if "dub" in gateways else None),
             },
             gateways,
         )
     api.state.jobs = jobs
-    register_jobs(api, jobs, tone_only=public_demo)
+    register_jobs(api, jobs, tone_only=public_demo, lessons=lessons)
     if (
         gemma is None
         and coach is None

@@ -12,7 +12,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import SecretStr
 
-from .academy import AZURE, Dub, DubError, Failure, mock_preview_only, render, source
+from .academy import Dub, DubError, Failure, mock_preview_only, render, source, storage_host_allowed
 from .sheets import EXTRACT, check, example, fixture, preview, validate_sheet
 from .voice import MockVoice, SpeechRequest
 
@@ -126,11 +126,12 @@ class Jobs:
         gateway = self.gateways.get("dub")
         if not gateway:
             return "off"
-        if self.limits["dub"].total:
+        limit = self.limits["dub"]
+        if limit.ceiling is not None and limit.total >= limit.ceiling:
             return "used"
         if not gateway.host:
             return "sarvam-only"
-        return "pinned" if AZURE.fullmatch(gateway.host) else "invalid"
+        return "pinned" if storage_host_allowed(gateway.host) else "invalid"
 
     def discard(self, key):
         job = self.active.pop(key, None)
@@ -216,7 +217,7 @@ def capability(req: Request):
     return (owner, key) if owner else key
 
 
-def register_jobs(api: FastAPI, jobs: Jobs, *, tone_only=False):
+def register_jobs(api: FastAPI, jobs: Jobs, *, tone_only=False, lessons=None):
     @api.get("/api/import/example")
     async def sample():
         return Response(
@@ -259,7 +260,7 @@ def register_jobs(api: FastAPI, jobs: Jobs, *, tone_only=False):
                 SpeechRequest(mode="mock", language="en", text="Test tone")
             )
         try:
-            return source(name)
+            return lessons[name] if lessons is not None else source(name)
         except FileNotFoundError:
             if jobs.mode != "mock" or not mock_preview_only():
                 raise

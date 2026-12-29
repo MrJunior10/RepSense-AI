@@ -41,7 +41,7 @@ import {
   recentContext,
 } from "./api";
 import { Landing } from "./Landing";
-import { Academy, type Lesson } from "./planner/Academy";
+import { Academy, type Lesson, recoveredLesson } from "./planner/Academy";
 import { names, useJournal } from "./planner/journal";
 import { Planner } from "./planner/Planner";
 import { PlanTools } from "./planner/PlanTools";
@@ -168,7 +168,7 @@ function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
       propose(null);
     }
   }, [page]);
-  const [lesson, selectLesson] = useState<Lesson>("heel");
+  const [lesson, selectLesson] = useState<Lesson>(recoveredLesson ? "press" : "heel");
   function openLesson(id: Lesson) {
     selectLesson(id);
     navigate("Exercise Academy");
@@ -661,10 +661,10 @@ function App({ home = "Overview" }: { home?: "Welcome" | "Overview" } = {}) {
                 Prefer to train without a camera?{" "}
                 <button
                   type="button"
-                  className="text-lime underline"
+                  className="secondary-action"
                   onClick={() => navigate("Workout Planner")}
                 >
-                  Plan your week and log workouts
+                  Plan your week and log workouts <ArrowRight size={15} aria-hidden="true" />
                 </button>
               </p>
             </section>

@@ -5,6 +5,9 @@ const session =
 export const hosted = !!session;
 export const privateReview = hosted && session?.content !== "demo";
 
+export const reviewPrefix = privateReview && session?.dataset.prefix === "/review" ? "/review" : "";
+export const weeklyBridge = !!reviewPrefix && session?.dataset.cowork === "on";
+
 export function guardSession() {
   if (!session || !privateReview) return;
   const expires = Date.now() + Number(session.dataset.ttl) * 1000;
@@ -23,7 +26,7 @@ export async function apiFetch(path: string, options: RequestInit = {}) {
     throw Error();
   const headers = new Headers(options.headers);
   headers.set("X-RepSense-View", session.content);
-  const r = await fetch(path, {
+  const r = await fetch(reviewPrefix + path, {
     ...options,
     headers,
     redirect: "error",

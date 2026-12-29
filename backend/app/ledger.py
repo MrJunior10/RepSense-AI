@@ -1,8 +1,10 @@
 """One local disk. Authorize before dispatch and retain even uncertain spend."""
 
 import hashlib
+import os
 import secrets
 import sqlite3
+import tempfile
 import time
 from collections.abc import Callable
 from contextlib import closing, contextmanager
@@ -24,10 +26,23 @@ OPERATIONS = {
     "plan/adapt": 20,
     "journal/dictate": 10,
     "import": 1,
-    "academy/dub": 1,
+    "academy/dub": 5,
     "companion/session": 1,
 }
 LIFETIME = 1200
+
+
+def dub_allowance() -> int:
+    """Shared ceiling for the live job limiter and hosted spending reservations."""
+    raw = os.getenv("REPSENSE_DUB_MAX_JOBS", "3")
+    if (
+        len(raw) != 1
+        or not raw.isascii()
+        or not raw.isdecimal()
+        or not 1 <= int(raw) <= OPERATIONS["academy/dub"]
+    ):
+        raise ValueError("REPSENSE_DUB_MAX_JOBS must be an integer from 1 to 5.")
+    return int(raw)
 
 
 class Denied(Exception):
@@ -83,6 +98,9 @@ class Ledger:
         self.uri = path.resolve().as_uri() + "?mode=rw"
         self.budget = budget
         self.costs = costs
+        self.ceilings = OPERATIONS.copy()
+        if "academy/dub" in costs:
+            self.ceilings["academy/dub"] = dub_allowance()
         self.clock = clock
 
     @contextmanager
@@ -131,6 +149,15 @@ class Ledger:
             if not row:
                 raise Denied(401)
             return Session(*row)
+
+    def active(self, session):
+        with self.transaction() as db:
+            return bool(
+                db.execute(
+                    "SELECT 1 FROM sessions WHERE subject=? AND view=? AND expires>?",
+                    (session.subject, session.view, int(self.clock())),
+                ).fetchone()
+            )
 
     def logout(self, token):
         with self.transaction() as db:
@@ -181,7 +208,7 @@ class Ledger:
                 or busy
                 or recent >= 16
                 or person >= 8
-                or count >= OPERATIONS[operation]
+                or count >= self.ceilings[operation]
             ):
                 raise Denied()
             db.execute(
@@ -194,6 +221,27 @@ class Ledger:
         # Only release concurrency. Never refund on failure, cancellation or timeout.
         with self.transaction() as db:
             db.execute("UPDATE usage SET until=0 WHERE id=?", (reservation,))
+
+
+class TemporaryLedger(Ledger):
+    """One explicitly acknowledged, time-limited process. Never recreate a missing DB."""
+
+    def __init__(self, budget, costs, until, clock=time.time):
+        if not 0 < until - clock() <= 86400 or budget > 100_000:
+            raise ValueError("Invalid temporary window or allowance.")
+        self.until = until
+        self.directory = tempfile.TemporaryDirectory(prefix="repsense-")
+        path = Path(self.directory.name) / "review.db"
+        super().__init__(path, budget, costs, clock)
+        initialize(path)
+
+    def check_window(self):
+        if self.clock() >= self.until:
+            raise Denied(403)
+
+    def reserve(self, session, operation):
+        self.check_window()
+        return super().reserve(session, operation)
 
 
 if __name__ == "__main__":

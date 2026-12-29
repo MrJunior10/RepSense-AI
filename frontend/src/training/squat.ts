@@ -31,6 +31,8 @@ export class SquatAnalyzer {
   private reference: Measurement | null = null;
   private anchor: Measurement | null = null;
   private since = 0;
+  private previousKnee?: number;
+  private stableFrames = 0;
   private previous = -Infinity;
   private started = 0;
   private peak = 0;
@@ -50,6 +52,7 @@ export class SquatAnalyzer {
   interrupt(quality: Quality = "missing") {
     this.state = "Tracking lost";
     this.quality = quality;
+    this.previousKnee = undefined;
     this.sample = null;
     this.recovering ||= this.reference !== null;
     this.anchor = null;
@@ -87,11 +90,13 @@ export class SquatAnalyzer {
       Math.abs(this.anchor.height - s.height) > 0.045 ||
       Math.abs(this.anchor.hip - s.hip) > 12
     ) {
+      this.stableFrames = 0;
       this.anchor = s;
       this.since = at;
     }
     this.progress = Math.min(
       1,
+      ++this.stableFrames / 4,
       (at - this.since) / (this.recovering ? this.config.recoveryMs : this.config.calibrationMs),
     );
     if (this.progress === 1) {
@@ -123,6 +128,16 @@ export class SquatAnalyzer {
       this.interrupt("unstable");
       return null;
     }
+    // Reject a full-depth jump between stills before smoothing can invent a descent.
+    if (
+      base &&
+      this.previousKnee !== undefined &&
+      Math.abs(raw.knee - this.previousKnee) >= cfg.depthDegrees
+    ) {
+      this.interrupt("unstable");
+      return null;
+    }
+    this.previousKnee = raw.knee;
     this.quality = "visible";
     const old = this.sample;
     const alpha = 1 - Math.exp(-dt / cfg.smoothingMs);
@@ -158,6 +173,10 @@ export class SquatAnalyzer {
       }
       return null;
     }
+    if (at - this.started > 15000) {
+      this.interrupt("unstable");
+      return null;
+    }
     this.peak = Math.max(this.peak, bend);
     this.deepest = Math.max(this.deepest, drop);
     if (this.state === "Descending") {
@@ -177,6 +196,7 @@ export class SquatAnalyzer {
         this.deepest - drop > 0.035
       ) {
         this.enter("Ascending", at);
+        this.holds(upright, at);
       }
     } else if (this.state === "Ascending") {
       if (bend >= this.peak - 5) {

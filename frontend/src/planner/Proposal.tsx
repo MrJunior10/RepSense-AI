@@ -86,6 +86,7 @@ export function ProposalDialog({
   const [text, edit] = useState(initialText);
   const [prefs, set] = useState<Prefs | null>(null);
   const [usePlan, allow] = useState(false);
+  const [shareActivity, share] = useState(false);
   const [next, adapt] = useState(false);
   const [gentle, light] = useState(false);
   const [lang, choose] = useState<Language>(language);
@@ -100,6 +101,15 @@ export function ProposalDialog({
       )
     : 0;
   const last = next ? base.log[0] : undefined;
+  const activity =
+    mode === "live" && next && last && slot !== undefined
+      ? {
+          lastMoves: last.moves,
+          lastMinutes: last.minutes,
+          nextSlot: slot + 1,
+          completedThisWeek: records.length,
+        }
+      : undefined;
   const stale = base !== store.data || date !== day();
   useEffect(() => {
     const dialog = ref.current;
@@ -136,7 +146,12 @@ export function ProposalDialog({
         choose(h.language ?? language);
         light(h.easier);
       } else {
-        const plan = await requestPlan(mode, prefs, task.signal);
+        const plan = await requestPlan(
+          mode,
+          prefs,
+          task.signal,
+          shareActivity ? activity : undefined,
+        );
         if (!task.signal.aborted) show({ action: next ? "next" : "week", slot, plan, gentle });
       }
     } catch (e) {
@@ -369,6 +384,19 @@ export function ProposalDialog({
                     </button>
                   </p>
                 )}
+                {activity && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={shareActivity}
+                      onChange={(e) => share(e.target.checked)}
+                    />
+                    Share with 105B for this proposal only · last workout{" "}
+                    {activity.lastMoves.map((m) => names[m]).join(" + ")} ({activity.lastMinutes}{" "}
+                    min), {activity.completedThisWeek} logged this week, next slot{" "}
+                    {activity.nextSlot}. No dates or notes.
+                  </label>
+                )}
                 <p className="notice">
                   {next && (
                     <span>
@@ -380,7 +408,9 @@ export function ProposalDialog({
                     </span>
                   )}
                   {mode === "live"
-                    ? "Sends only the five choices above to Sarvam 105B. One paid request."
+                    ? shareActivity && activity
+                      ? "Sends the five choices and selected activity to Sarvam 105B. One paid request."
+                      : "Sends only the five choices above to Sarvam 105B. One paid request."
                     : "Deterministic sample selections. No credits."}{" "}
                   {label === "en"
                     ? "English summary. Other cue languages are available separately in Planner."
@@ -415,6 +445,7 @@ export function ProposalDialog({
             onClick={() => {
               if (preview) show(null);
               else set(null);
+              share(false);
               say("");
             }}
           >

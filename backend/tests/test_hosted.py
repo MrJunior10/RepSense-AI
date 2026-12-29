@@ -1,8 +1,11 @@
+import json
 import logging
 import re
 import sqlite3
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +13,15 @@ from starlette.websockets import WebSocketDisconnect
 
 from app import demo
 from app.hosted import COOKIE, Hosted, create_service
-from app.ledger import OPERATIONS, Denied, Ledger, digest, initialize
+from app.ledger import (
+    OPERATIONS,
+    Denied,
+    Ledger,
+    TemporaryLedger,
+    digest,
+    dub_allowance,
+    initialize,
+)
 from app.main import create_app
 from app.mock import MockCoach
 from app.voice import MockVoice
@@ -248,6 +259,26 @@ def test_timeout_is_not_refunded_and_storage_failure_blocks(service, assets, cap
         assert coach.calls == 2
 
 
+def test_dub_limit_and_ledger_budget(monkeypatch):
+    monkeypatch.delenv("REPSENSE_DUB_MAX_JOBS", raising=False)
+    assert dub_allowance() == 3
+    for invalid in ("", "-1", "0", "6", "1.5", "unlimited"):
+        monkeypatch.setenv("REPSENSE_DUB_MAX_JOBS", invalid)
+        with pytest.raises(ValueError):
+            dub_allowance()
+    for ceiling, budget in [(2, 40000), (5, 16000)]:
+        monkeypatch.setenv("REPSENSE_DUB_MAX_JOBS", str(ceiling))
+        ledger = TemporaryLedger(budget, {"academy/dub": 8000}, time.time() + 600)
+        try:
+            for name in ("one", "two"):
+                session = ledger.lookup(ledger.login(name))
+                ledger.finish(ledger.reserve(session, "academy/dub"))
+            with pytest.raises(Denied):
+                ledger.reserve(ledger.lookup(ledger.login("three")), "academy/dub")
+        finally:
+            ledger.directory.cleanup()
+
+
 def test_owner_bound_jobs(assets):
     db = assets / "review.db"
     initialize(db)
@@ -376,3 +407,165 @@ def test_public_planner_sessions_are_independent(assets):
                 assert c.post("/api/plan", json=body, headers=ORIGIN).status_code == (
                     429 if i == 4 else 200
                 )
+
+
+@pytest.fixture
+def sprint(assets, monkeypatch):
+    from app import hosted
+
+    provider = Injected()
+
+    def injected(*args, **kwargs):
+        return create_app(*args, **kwargs) if args else create_app(provider, **kwargs)
+
+    monkeypatch.setattr(hosted, "create_app", injected)
+    for key, value in {
+        "ACCESS": "hackathon",
+        "MODE": "live",
+        "EPHEMERAL": "accept-reset",
+        "UNTIL": str(int(time.time()) + 600),
+        "REVIEWERS": json.dumps({digest("a" * 64): "judge", digest("b" * 64): "other"}),
+        "COWORK_KEYS": json.dumps({digest("c" * 64): "judge", digest("d" * 64): "other"}),
+        "BUDGET_MILLI": "100",
+        "COSTS_MILLI": '{"coach":50}',
+    }.items():
+        monkeypatch.setenv("REPSENSE_" + key, value)
+    return provider
+
+
+def review(c):
+    r = c.post("/login", data={"invite": "a" * 64, "consent": "yes"}, headers=ORIGIN)
+    assert r.url.path == "/review" and 'data-prefix="/review"' in r.text
+    return {**ORIGIN, "x-repsense-view": re.search('content="([a-f0-9]{32})"', r.text)[1]}
+
+
+def test_split_profile(sprint):
+    service = create_service()
+    with TestClient(service, base_url=ROOT) as c:
+        assert 'content="demo"' in c.get("/?utm_source=event").text
+        assert "Private live review" in c.get("/review").text
+        assert c.get("/review?utm_source=event").status_code == 400
+        assert c.get("/review/api/health").status_code == 401
+        h = review(c)
+        assert c.get("/review/api/health", headers=h).json()["mode"] == "live"
+        assert c.get("/api/health", headers=h).json()["mode"] == "mock"
+        assert 'content="demo"' in c.get("/").text
+        assert c.post("/api/coach", headers=h, json=CHAT).status_code == 409
+        url = "/review/api/coach"
+        assert c.post(url, headers=ORIGIN, json=CHAT).status_code == 403
+        assert (
+            c.post(url, headers={**h, "origin": "https://evil.example"}, json=CHAT).status_code
+            == 403
+        )
+        assert c.post(url, headers={**h, "host": "evil.example"}, json=CHAT).status_code == 400
+        assert sprint.calls == 0
+        assert c.post(url, headers=h, json=CHAT).status_code == 502
+        assert c.post(url, headers=h, json=CHAT).status_code == 200
+        assert c.post(url, headers=h, json=CHAT).status_code == 429
+        assert sprint.calls == 2
+        service.store.until = 0
+        assert c.post(url, headers=h, json=CHAT).status_code == 403
+        assert c.get("/api/health").json()["mode"] == "mock"
+    assert not Path(service.store.directory.name).exists()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("EPHEMERAL", "off"),
+        ("BUDGET_MILLI", "100001"),
+        ("UNTIL", "9999999999"),
+        ("COWORK_KEYS", json.dumps({digest("a" * 64): "judge"})),
+        ("COWORK_KEYS", json.dumps({digest("e" * 64): "outsider"})),
+        ("COSTS_MILLI", '{"coach":0}'),
+    ],
+)
+def test_closed_sprint(sprint, monkeypatch, key, value):
+    monkeypatch.setenv("REPSENSE_" + key, value)
+    with pytest.raises(RuntimeError):
+        create_service()
+
+
+def test_restarted_window(sprint, monkeypatch):
+    with TestClient(create_service(), base_url=ROOT) as c:
+        review(c)
+        old = c.cookies[COOKIE]
+    with TestClient(create_service(), base_url=ROOT) as c:
+        c.cookies.set(COOKIE, old)
+        assert c.get("/review/api/health").status_code == 401
+    monkeypatch.setenv("REPSENSE_UNTIL", "1")
+    assert create_service().store is None
+
+
+def test_private_week(sprint):
+    from app.weekly_connector import VERSION
+
+    with TestClient(create_service(), base_url=ROOT) as c:
+        h = review(c)
+        url = "/review/api/week"
+        week = {
+            "schema": "repsense.week.v1",
+            "fictional": True,
+            "loggedSessions": 2,
+            "loggedMinutes": 27,
+        }
+        assert c.post(url, headers=h, json=week).status_code == 400
+        h["x-repsense-confirm"] = "yes"
+        assert c.post(url, headers=h, json=dict(week, reflection="private")).status_code == 400
+        assert c.post(url, headers=h, json=week).status_code == 204
+        cookies = c.cookies
+
+        def rpc(key="c", method="tools/call", **extra):
+            headers = {
+                "authorization": "Bearer " + key * 64,
+                "MCP-Protocol-Version": VERSION,
+                **extra,
+            }
+            body = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": method,
+                "params": {} if method == "tools/list" else {"name": "reviewed_week"},
+            }
+            return c.post("/mcp", headers=headers, json=body)
+
+        assert rpc().status_code == 403
+        token = cookies[COOKIE]
+        c.cookies.clear()
+        assert rpc("a").status_code == 401
+        assert rpc("d").status_code == 401
+        assert rpc(origin=ROOT).status_code == 403
+        assert rpc().json()["result"]["structuredContent"] == week
+        assert rpc().status_code == 401
+        assert rpc(method="tools/list").json()["result"]["tools"][0]["name"] == "reviewed_week"
+        for action in ("revoke", "logout"):
+            c.cookies.set(COOKIE, token)
+            assert c.post(url, headers=h, json=week).status_code == 204
+            if action == "revoke":
+                assert c.delete(url, headers=h).status_code == 204
+            else:
+                assert c.post("/logout", headers=h, follow_redirects=False).status_code == 303
+            c.cookies.clear()
+            assert rpc().status_code == 401
+
+
+@pytest.mark.parametrize("storage", ["api.sarvam.ai", "saas-prod-studio-app.s3.amazonaws.com"])
+def test_temporary_audio_mount_and_host_policy(sprint, monkeypatch, storage):
+    import package_academy
+
+    monkeypatch.setattr(package_academy, "mounted", lambda: {"press": b"private fixture"})
+    monkeypatch.setenv("REPSENSE_PRIVATE_AUDIO", "mount")
+    monkeypatch.setenv("REPSENSE_DUBBING", "on")
+    monkeypatch.setenv("REPSENSE_DUB_STORAGE_HOST", "api.sarvam.ai.invalid")
+    with pytest.raises(RuntimeError):
+        create_service()
+    monkeypatch.setenv("REPSENSE_DUB_STORAGE_HOST", "other.s3.amazonaws.com")
+    with pytest.raises(RuntimeError):
+        create_service()
+    monkeypatch.setenv("REPSENSE_DUB_STORAGE_HOST", storage)
+    with TestClient(create_service(), base_url=ROOT) as c:
+        path = "/api/academy/source/press"
+        assert c.get("/review" + path).status_code == 401
+        review(c)
+        assert c.get("/review" + path).content == b"private fixture"
+        assert c.get(path).content != b"private fixture"

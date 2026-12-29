@@ -107,6 +107,7 @@ test("academy requires consent, scopes audio and releases its temporary URL", as
   expect(fetch.mock.calls.some(([, opts]) => opts.method === "DELETE")).toBe(true);
   const player = screen.getByLabelText("Heel raise");
   const source = screen.getByLabelText("Original English narration") as HTMLAudioElement;
+  expect(source.preload).toBe("metadata");
   const pause = vi.spyOn(source, "pause").mockImplementation(() => {});
   fireEvent.play(player);
   expect(pause).toHaveBeenCalledOnce();
@@ -129,6 +130,9 @@ test("Academy renders only approved diagnostics, never signed URLs or response f
   expect(dubFailure({ ...diagnostic, stage: "private" })).not.toContain("private");
   expect(dubFailure({ ...diagnostic, code: "constructor" })).not.toContain("private");
   expect(dubFailure({ ...diagnostic, http: "private" })).not.toContain("private");
+  const blocked = dubFailure({ ...diagnostic, stage: "upload_link", code: "signed_job_path" });
+  expect(blocked).toContain("Validate upload link · signed_job_path");
+  expect(blocked).not.toContain("private");
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ state: "queued" }, { status: 202 }))

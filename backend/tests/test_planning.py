@@ -182,3 +182,28 @@ async def test_shared_budget_and_mode():
             await c.post(PLAN, json=PREFS)
         assert (await c.post(TRANSLATE, json=TRANSLATION)).status_code == 429
     assert len(calls) == 4
+
+
+async def test_opt_in_activity_has_no_free_text_or_history():
+    sent = []
+
+    def answer(request):
+        sent.append(json.loads(request.content)["messages"])
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": json.dumps({"moves": MOVES})}, "finish_reason": "stop"}
+                ]
+            },
+        )
+
+    activity = dict(completedThisWeek=1, lastMoves=["march", "roll"], lastMinutes=10, nextSlot=2)
+    async with client(answer) as c:
+        for field in (dict(note="private"), dict(lastMinutes=181), dict(lastMoves=["x", "heel"])):
+            assert (
+                await c.post(PLAN, json=dict(PREFS, activity=activity | field))
+            ).status_code == 422
+        assert (await c.post(PLAN, json=dict(PREFS, activity=activity))).status_code == 200
+    assert len(sent) == 1 and "lastMoves" in sent[0][0]["content"]
+    assert json.loads(sent[0][1]["content"])["activity"] == activity

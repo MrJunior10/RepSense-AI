@@ -66,7 +66,10 @@ function guidance(view: ReturnType<typeof snapshot>, armed: boolean) {
     frame.missing.length < frame.total &&
     (exercise.id === "push_up" || exercise.id === "bicep_curl")
       ? `Move farther back. Keep the ${frame.side} ${frame.missing.join(", ")} in view.`
-      : (exercise.issues[view.quality] ?? exercise.landmarks);
+      : (exercise.issues[view.quality] ?? exercise.landmarks) +
+        (frame?.missing.length && frame.missing.length < frame.total
+          ? ` Missing ${frame.side === "both" ? "" : `${frame.side} `}${frame.missing.join(", ")}.`
+          : "");
   const setup = view.status === "setup";
   if (view.status === "paused") return { label: "Paused", tip: cues.rest };
   if (
@@ -385,6 +388,17 @@ export function Training(
                   </>
                 )}
               </div>
+              {on && setup && props.manual && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    finish("", true);
+                    props.manual?.();
+                  }}
+                >
+                  Stop camera and log manually
+                </button>
+              )}
               {!camera && props.manual && (
                 <div className="tracking-info">
                   <strong>Before you start</strong>

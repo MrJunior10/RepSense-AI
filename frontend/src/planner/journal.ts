@@ -294,8 +294,18 @@ export function useJournal() {
 }
 
 export class PlanError extends Error {}
-export async function requestPlan(mode: Mode, prefs: Prefs, signal: AbortSignal) {
-  const data = await post("/api/plan", { ...prefs, mode }, signal);
+export async function requestPlan(
+  mode: Mode,
+  prefs: Prefs,
+  signal: AbortSignal,
+  activity?: {
+    lastMoves: Move[];
+    lastMinutes: number;
+    nextSlot: number;
+    completedThisWeek: number;
+  },
+) {
+  const data = await post("/api/plan", { ...prefs, mode, activity }, signal);
   if (
     !shape(data, "mode moves") ||
     data?.mode !== mode ||

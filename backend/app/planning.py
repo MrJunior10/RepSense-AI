@@ -1,4 +1,4 @@
-"""Constrained weekly recommendations. Scheduling and completion records stay local."""
+"""Constrained weekly recommendations. Optional consented activity uses bounded fields only."""
 
 import asyncio
 import json
@@ -42,7 +42,16 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Activity(Strict):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    completedThisWeek: int = Field(ge=0, le=7)
+    lastMinutes: int = Field(ge=1, le=180)
+    lastMoves: list[Move] = Field(min_length=2, max_length=2)
+    nextSlot: int = Field(ge=1, le=3)
+
+
 class Preferences(Strict):
+    activity: Activity | None = None
     mode: Mode
     goal: Literal["strength", "mobility", "habit"]
     level: Literal["beginner", "regular"]
@@ -213,6 +222,13 @@ class SarvamPlanner:
             "Lower choices are squat, heel, step, march, hinge. Other choices are upper. "
             "Use only these approved IDs and cues: " + json.dumps({k: CATALOG[k] for k in allowed})
         )
+        if p.activity:
+            prompt += (
+                " For nextSlot 1 prioritize pair one, for 2 pair two, for 3 the second lower and first upper. "
+                "Prefer different movements from lastMoves for that slot when possible. "
+                "If lastMinutes was short or several sessions are complete, favor simpler options. "
+                "Do not infer fitness or increase intensity from attendance."
+            )
         response = await self._post(
             ENDPOINT,
             {
@@ -221,7 +237,10 @@ class SarvamPlanner:
                 "reasoning_effort": "none",
                 "messages": [
                     {"role": "system", "content": prompt},
-                    {"role": "user", "content": p.model_dump_json(exclude={"mode"})},
+                    {
+                        "role": "user",
+                        "content": p.model_dump_json(exclude={"mode"}, exclude_none=True),
+                    },
                 ],
             },
         )

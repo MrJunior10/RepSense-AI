@@ -1,8 +1,4 @@
-"""Unregistered read-only MCP tool for a future reviewed connector host.
-
-The host must authenticate both actions, supply a trusted per-session subject,
-and obtain consent against the exact snapshot. No public route or datastore.
-"""
+"""Single-use approved weekly aggregate for a trusted host."""
 
 import asyncio
 import secrets

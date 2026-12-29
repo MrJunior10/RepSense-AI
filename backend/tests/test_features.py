@@ -205,6 +205,7 @@ async def test_reject_untrusted_decision(invalid):
         ("Take a recovery day", "rest"),
         ("no dumbbells", "equipment"),
         ("Make it easier", "easier"),
+        ("Simplify the instructions", "simplify"),
         ("more upper body", "upper"),
         ("replace this", "replace"),
         ("tell me a joke", "other"),

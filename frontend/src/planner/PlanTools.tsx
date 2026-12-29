@@ -2,7 +2,7 @@ import { ArrowLeftRight, Check, ChevronDown, Search, SlidersHorizontal } from "l
 import { useEffect, useRef, useState } from "react";
 import { MovementArt } from "../ActivityArt";
 import type { Connection } from "../api";
-import { Academy, type Lesson, lessonFor } from "./Academy";
+import { Academy, AcademyAction, type Lesson, lessonFor } from "./Academy";
 import catalog from "./catalog.json";
 import { FocusMap } from "./FocusMap";
 import {
@@ -27,7 +27,17 @@ type Props = {
   openLesson?: (lesson: Lesson) => void;
 };
 type Preview = { message: string; apply: () => void };
-const intents = ["time", "rest", "upper", "easier", "equipment", "replace", "safety", "other"];
+const intents = [
+  "time",
+  "rest",
+  "upper",
+  "easier",
+  "simplify",
+  "equipment",
+  "replace",
+  "safety",
+  "other",
+];
 const prompts = [
   "Beginner exercises without equipment",
   "Alternatives to push-ups",
@@ -39,10 +49,24 @@ const edits = [
   "I only have 15 minutes today",
   "I don't have dumbbells",
   "Make this workout easier",
+  "Simplify the instructions",
   "More upper body",
   "Replace this exercise",
   "I need a recovery day",
 ];
+const simpleCues: Record<Move, string> = {
+  squat: "Bend knees slightly. Hips back. Stand up slowly.",
+  heel: "Hold steady support. Slowly lift both heels. Lower them.",
+  step: "Step sideways. Feet together. Switch sides.",
+  march: "March gently in place. Lift one foot at a time.",
+  press: "Palms on a sturdy wall. Bend elbows. Push back gently.",
+  roll: "Relax arms. Roll both shoulders back slowly.",
+  curl: "Elbows at sides. Curl light dumbbells. Lower slowly.",
+  squeeze: "Stand tall. Gently squeeze shoulder blades together. Release slowly.",
+  reach: "Reach both arms forward at a comfortable height. Bring them back.",
+  hammer: "Palms in. Elbows at sides. Lift light dumbbells. Lower slowly.",
+  hinge: "Knees soft. Hips back. Keep spine long. Stand up.",
+};
 const safety =
   "Stop exercising if you feel pain, dizziness or illness. Seek medical advice for concerning or persistent symptoms. No workout change suggested.";
 function isMove(m: unknown): m is Move {
@@ -123,6 +147,7 @@ function Tool({
   const [target, select] = useState<Move | undefined>(undefined);
   const [results, show] = useState<Move[] | null>(null);
   const [preview, review] = useState<Preview | null>(null);
+  const [simple, simplify] = useState(false);
   const [status, say] = useState("");
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
@@ -145,6 +170,7 @@ function Tool({
     if (preview) proposed.current?.focus();
   }, [preview]);
   function reset() {
+    simplify(false);
     show(null);
     review(null);
     say("");
@@ -202,6 +228,10 @@ function Tool({
       );
     say(`${score}Review the change before applying it.`);
     switch (r.intent) {
+      case "simplify":
+        simplify(true);
+        say(`${score}Simpler wording selected. Your plan is unchanged.`);
+        break;
       case "time": {
         const n = r.minutes;
         if (!n || ![10, 15, 20].includes(n) || Number(query.match(/\d+/)?.[0]) !== n)
@@ -406,6 +436,22 @@ function Tool({
           ? "No suitable alternatives. Try another scope or edit your equipment."
           : status}
       </p>
+      {simple && (
+        <section className="tool-preview">
+          <h3>Short cues for your weekly movements</h3>
+          <p>
+            Written by RepSense. Follow your original sets, reps, timing and any extra instructions
+            on your sheet.
+          </p>
+          <p>{catalog.intro}</p>
+          {moves.map((m) => (
+            <p key={m}>
+              <strong>{names[m]}</strong> · {simpleCues[m]}
+            </p>
+          ))}
+          <p>{catalog.finish}</p>
+        </section>
+      )}
       {find && (
         <>
           <h2>
@@ -475,7 +521,7 @@ function Tool({
             </small>
             {find && moves.includes(m) && (
               <button
-                className="lesson-link"
+                className="secondary-action"
                 type="button"
                 onClick={() => {
                   reset();
@@ -483,14 +529,12 @@ function Tool({
                   filter({ equipment: "", level: "", muscles: "" });
                 }}
               >
-                Alternatives for {names[m]}
+                <ArrowLeftRight size={15} aria-hidden="true" /> Alternatives for {names[m]}
               </button>
             )}
             {lessonFor(m) &&
               (openLesson ? (
-                <button type="button" className="lesson-link" onClick={() => openLesson(m)}>
-                  Learn {names[m]} in Academy
-                </button>
+                <AcademyAction lesson={m} open={openLesson} />
               ) : (
                 <details>
                   <summary>Exercise Academy · {names[m]}</summary>

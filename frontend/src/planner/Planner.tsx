@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { GoalRing, MovementArt } from "../ActivityArt";
 import { apiFetch, hosted } from "../access";
 import { type Connection, type Language, languages } from "../api";
-import { type Lesson, lessonFor } from "./Academy";
+import { AcademyAction, type Lesson, lessonFor } from "./Academy";
 import catalog from "./catalog.json";
 import {
   day,
@@ -597,19 +597,15 @@ export function Planner({
                             </div>
                             {cue(i + 1, catalog[m])}
                             {m === "curl" && trainCurl && (
-                              <button type="button" className="lesson-link" onClick={trainCurl}>
+                              <button
+                                type="button"
+                                className="secondary-action"
+                                onClick={trainCurl}
+                              >
                                 Open single-arm curl setup
                               </button>
                             )}
-                            {lessonFor(m) && (
-                              <button
-                                type="button"
-                                className="lesson-link"
-                                onClick={() => openLesson(m)}
-                              >
-                                Learn {names[m]} in Academy
-                              </button>
-                            )}
+                            {lessonFor(m) && <AcademyAction lesson={m} open={openLesson} />}
                             {row && (
                               <p className="week-muted">
                                 Rest {row.rest}s{" "}
@@ -850,7 +846,7 @@ export function Planner({
                     : live
                       ? `Review ${reviewEnabled ? "enabled" : "off"} · Voice Companion ${companionEnabled ? "enabled" : "off"}. Provider access unverified.`
                       : "Waiting for server access."}{" "}
-                  Cowork uses manual export.
+                  Review sharing options before sending any weekly totals to Cowork.
                 </p>
               </section>
               <Usage connection={connection} />
@@ -1010,7 +1006,7 @@ function Usage({ connection }: { connection: Connection }) {
         Local attempts since server start, including failures. Live limits are per process. Check
         actual billing in Sarvam.
       </p>
-      <button className="underline" type="button" disabled={checking} onClick={inspect}>
+      <button className="secondary-action" type="button" disabled={checking} onClick={inspect}>
         {checking ? "Checking…" : "Check counts"}
       </button>
       <p className="week-muted" role="status">

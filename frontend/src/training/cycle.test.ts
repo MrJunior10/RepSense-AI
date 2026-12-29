@@ -58,6 +58,18 @@ function coverage(config: CycleConfig, pose: Pose, joints: number[], peak: numbe
       expect(reps[0]?.change).toBeGreaterThan(config.peakChange);
       expect(reps[0]?.durationMs).toBeGreaterThanOrEqual(650);
     });
+    test("a sparse return counts only after a second home observation", () => {
+      // Separate the home-hold logic from landmark noise at low frame rates.
+      const sparse = { ...config, smoothingMs: 1, reversalChange: config === lunge ? 18 : 73 };
+      const { run, reps, analyzer } = rig(sparse, pose);
+      run(hold);
+      run(cycle.slice(0, 14), 80);
+      expect(analyzer.state).toBe(config.phases.peak);
+      run([62, 42, 22, 4], 100);
+      expect(reps).toHaveLength(0);
+      run([4], 100);
+      expect(reps).toHaveLength(1);
+    });
     test("abrupt swaps between two stills are not a movement", () => {
       const { run, reps } = rig(config, pose);
       run(hold);

@@ -1,8 +1,22 @@
 import { AudioLines, Mic, MicOff, PhoneOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Connection } from "../api";
+import { type Connection, languages } from "../api";
 import { useMotion } from "../motion";
-import { companion, type Session } from "./agentSession";
+import { type AgentLanguage, agentLanguages, companion, type Session } from "./agentSession";
+
+const sampleOpening: Record<AgentLanguage, string> = {
+  English: "Which days could work for you this week?",
+  Hindi: "इस हफ़्ते आप किन दिनों में समय निकाल सकते हैं?",
+  Bengali: "এই সপ্তাহে কোন কোন দিন আপনি সময় বের করতে পারবেন?",
+  Gujarati: "આ અઠવાડિયે તમે કયા દિવસોમાં સમય કાઢી શકશો?",
+  Kannada: "ಈ ವಾರ ಯಾವ ದಿನಗಳಲ್ಲಿ ನಿಮಗೆ ಸಮಯ ಸಿಗುತ್ತದೆ?",
+  Malayalam: "ഈ ആഴ്ച ഏതൊക്കെ ദിവസങ്ങളിൽ നിങ്ങൾക്ക് സമയം കിട്ടും?",
+  Marathi: "या आठवड्यात तुम्ही कोणत्या दिवशी वेळ काढू शकता?",
+  Odia: "ଏହି ସପ୍ତାହରେ ଆପଣ କେଉଁ କେଉଁ ଦିନ ସମୟ ବାହାର କରିପାରିବେ?",
+  Punjabi: "ਇਸ ਹਫ਼ਤੇ ਤੁਸੀਂ ਕਿਹੜੇ ਦਿਨ ਸਮਾਂ ਕੱਢ ਸਕਦੇ ਹੋ?",
+  Tamil: "இந்த வாரம் எந்த நாட்களில் உங்களுக்கு நேரம் கிடைக்கும்?",
+  Telugu: "ఈ వారం మీకు ఏయే రోజుల్లో సమయం దొరుకుతుంది?",
+};
 
 export function Companion({
   mode,
@@ -15,7 +29,7 @@ export function Companion({
   mode: Connection;
   onActive: (on: boolean) => void;
 }) {
-  const [language, choose] = useState("English");
+  const [language, choose] = useState<AgentLanguage>("English");
   const [consent, agree] = useState(false);
   const [status, show] = useState("");
   const [remaining, seconds] = useState(0);
@@ -170,12 +184,16 @@ export function Companion({
             <select
               value={language}
               onChange={(e) => {
-                choose(e.target.value);
                 agree(false);
+                const name = e.currentTarget.value;
+                if (Object.hasOwn(agentLanguages, name)) choose(name as AgentLanguage);
               }}
             >
-              <option>English</option>
-              <option value="Hindi">हिन्दी</option>
+              {Object.entries(agentLanguages).map(([name, code]) => (
+                <option key={name} value={name} lang={code}>
+                  {languages[code]}
+                </option>
+              ))}
             </select>
           </label>
           <label>
@@ -219,9 +237,7 @@ export function Companion({
           {mock && (
             <p>
               Sample opening ·{" "}
-              {language === "Hindi"
-                ? "इस हफ़्ते आप किन दिनों में समय निकाल सकते हैं?"
-                : "Which days could work for you this week?"}
+              <span lang={agentLanguages[language]}>{sampleOpening[language]}</span>
             </p>
           )}
           <div className="call-controls">

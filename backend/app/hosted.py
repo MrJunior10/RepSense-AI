@@ -17,10 +17,11 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Re
 from starlette.websockets import WebSocket
 
 from . import demo
-from .ledger import LIFETIME, OPERATIONS, AccessRepository, Denied, Ledger, digest
+from .ledger import LIFETIME, OPERATIONS, AccessRepository, Denied, Ledger, TemporaryLedger, digest
 from .main import create_app, demo_visitor
 from .mock import MockCoach
 from .voice import MockVoice
+from .weekly_connector import WeeklyBridge, unique
 
 COOKIE = "__Host-repsense"
 PUBLIC_TAGS = {
@@ -89,9 +90,9 @@ def category(status):
     }.get(status, "error" if status >= 400 else "request")
 
 
-def cookie(response, value, max_age):
+def cookie(response, value, max_age, name=COOKIE):
     response.set_cookie(
-        COOKIE, value, secure=True, httponly=True, samesite="strict", path="/", max_age=max_age
+        name, value, secure=True, httponly=True, samesite="strict", path="/", max_age=max_age
     )
 
 
@@ -108,7 +109,7 @@ def secure(message, rid, host, path, review):
     headers["Referrer-Policy"] = (
         "same-origin"
         if review
-        and path in ("/", "/index.html")
+        and path in ("/", "/index.html", "/review")
         and headers.get("content-type", "").startswith("text/html")
         else "no-referrer"
     )
@@ -125,9 +126,24 @@ def secure(message, rid, host, path, review):
 
 
 class Hosted:
-    def __init__(self, api, host: str, repository: AccessRepository | None = None, reviewers=None):
+    def __init__(
+        self,
+        api,
+        host: str,
+        repository: AccessRepository | None = None,
+        reviewers=None,
+        *,
+        public=None,
+        bridge=None,
+    ):
         if not HOST.fullmatch(host) or bool(repository) != bool(reviewers):
             raise RuntimeError("Check the exact HTTPS host and access configuration.")
+        self.public = public
+        self.bridge = bridge
+        self.roots = ("/review",) if public else ("/", "/index.html")
+        self.cookie_name = COOKIE
+        if public:
+            public.cookie_name = COOKIE + "-demo"
         self.api = api
         self.host = host
         self.store = repository
@@ -162,7 +178,7 @@ class Hosted:
             raise Denied(403)
         subject = self.reviewers.get(digest(code)) if re.fullmatch("[a-f0-9]{64}", code) else None
         token = self.store.login(subject)
-        reply = RedirectResponse("/", 303)
+        reply = RedirectResponse(self.roots[0], 303)
         cookie(reply, token, LIFETIME)
         return reply
 
@@ -188,6 +204,15 @@ class Hosted:
             for h in ("cookie", "content-type", "content-length", "x-repsense-view", "origin")
         ):
             raise Denied(400)
+        if self.public and (
+            path in ("/review", "/login", "/mcp") or path.startswith("/review/api/") or socket
+        ):
+            self.store.check_window()
+            if path == "/mcp" and self.bridge and not socket:
+                return await self.bridge.external(Request(scope, receive))
+            if path.startswith("/review/api/") and not socket:
+                path = path.removeprefix("/review")
+                scope = {**scope, "path": path, "raw_path": path.encode()}
         if (method not in ("GET", "HEAD") or "origin" in headers) and headers.get(
             "origin"
         ) != "https://" + self.host:
@@ -211,14 +236,14 @@ class Hosted:
                     raise Denied(404) from None
         req = WebSocket(scope, receive, send) if socket else Request(scope, receive)
         session = None
-        token = req.cookies.get(COOKIE, "")
+        token = req.cookies.get(self.cookie_name, "")
         if self.store:
             if method == "POST" and path == "/login":
                 return await self.sign_in(req)
             try:
                 session = self.store.lookup(token)
             except Denied as exc:
-                if exc.status == 401 and method == "GET" and path in ("/", "/index.html"):
+                if exc.status == 401 and method == "GET" and path in self.roots:
                     return HTMLResponse(LOGIN)
                 raise
             if session.subject not in self.reviewers.values():
@@ -227,18 +252,26 @@ class Hosted:
             state["owner"] = session.view
             if method == "POST" and path == "/logout":
                 self.store.logout(token)
+                if self.bridge:
+                    self.bridge.revoke(session.subject)
                 reply = RedirectResponse(
                     "/", 303, headers={"Clear-Site-Data": '"cache", "storage"'}
                 )
                 cookie(reply, "", 0)
                 return reply
-        if method == "GET" and path in ("/", "/index.html"):
+        if method == "GET" and path in self.roots:
             view = session.view if session else "demo"
             ttl = max(0, session.expires - int(time.time())) if session else 0
-            meta = f'<meta name="repsense-hosted" content="{view}" data-ttl="{ttl}">'
+            flags = ""
+            if self.public:
+                ttl = min(ttl, max(0, self.store.until - int(time.time())))
+                flags = ' data-prefix="/review"'
+                if self.bridge and session.subject in self.bridge.keys.values():
+                    flags += ' data-cowork="on"'
+            meta = f'<meta name="repsense-hosted" content="{view}" data-ttl="{ttl}"{flags}>'
             reply = HTMLResponse(self.index.replace("<head>", "<head>" + meta, 1))
             if not session and not re.fullmatch("[a-f0-9]{64}", token):
-                cookie(reply, secrets.token_hex(32), 86400)
+                cookie(reply, secrets.token_hex(32), 86400, self.cookie_name)
             return reply
         if not session and path in (
             "/api/import",
@@ -253,6 +286,8 @@ class Hosted:
         if session and not socket and (method != "GET" or path.startswith("/api/jobs")):
             if headers.get("x-repsense-view") != session.view:
                 raise Denied(403)
+        if session and self.bridge and not socket and path == "/api/week":
+            return await self.bridge.authorize(req, session)
         operation = path.removeprefix("/api/")
         if socket:
 
@@ -263,6 +298,8 @@ class Hosted:
                 while True:
                     await asyncio.sleep(2)
                     self.store.ready()
+                    if self.public:
+                        self.store.check_window()
                     if self.store.lookup(token) != session:
                         raise Denied(401)
 
@@ -308,14 +345,25 @@ class Hosted:
 
             async def lifespan(message):
                 if message["type"] == "lifespan.shutdown.complete":
-                    jobs = self.api.state.jobs
-                    tasks = [j.task for j in jobs.active.values() if j.task]
-                    for key in list(jobs.active):
-                        jobs.discard(key)
+                    tasks = []
+                    for service in [self, self.public] if self.public else [self]:
+                        jobs = service.api.state.jobs
+                        tasks.extend(j.task for j in jobs.active.values() if j.task)
+                        for key in list(jobs.active):
+                            jobs.discard(key)
                     await asyncio.gather(*tasks, return_exceptions=True)
+                    if self.public:
+                        self.store.directory.cleanup()
                 await send(message)
 
             return await self.api(scope, receive, lifespan)
+        if (
+            self.public
+            and scope["type"] == "http"
+            and (scope["path"] in ("/", "/index.html") or scope["path"].startswith("/api/"))
+        ):
+            return await self.public(scope, receive, send)
+        scope.setdefault("state", {})
         rid = secrets.token_hex(12)
         started = time.monotonic()
         socket = scope["type"] == "websocket"
@@ -383,14 +431,19 @@ def create_service():
         raise RuntimeError("Build the production frontend and vision assets first.")
     if not HOST.fullmatch(host):
         raise RuntimeError("Set REPSENSE_HOST to one exact DNS hostname.")
-    if profile == "demo" and mode == "mock":
+
+    def public_service():
         return Hosted(
             create_app(MockCoach(), voice=MockVoice(), hosted_host=host, public_demo=True), host
         )
-    if profile != "reviewer" or mode != "live":
-        raise RuntimeError("Use demo with mock or reviewer with live.")
+
+    if profile == "demo" and mode == "mock":
+        return public_service()
+    temporary = profile == "hackathon"
+    if (not temporary and profile != "reviewer") or mode != "live":
+        raise RuntimeError("Use demo with mock or reviewer/hackathon with live.")
     try:
-        reviewers = json.loads(os.environ["REPSENSE_REVIEWERS"])
+        reviewers = json.loads(os.environ["REPSENSE_REVIEWERS"], object_pairs_hook=unique)
         if not (
             isinstance(reviewers, dict)
             and 1 <= len(reviewers) <= 10
@@ -400,26 +453,65 @@ def create_service():
             )
         ):
             raise ValueError
-        ledger = Ledger(
-            Path("/data/review.db"),
-            int(os.environ["REPSENSE_BUDGET_MILLI"]),
-            json.loads(os.environ["REPSENSE_COSTS_MILLI"]),
-        )
+        budget = int(os.environ["REPSENSE_BUDGET_MILLI"])
+        costs = json.loads(os.environ["REPSENSE_COSTS_MILLI"], object_pairs_hook=unique)
+        bridge = None
+        if temporary:
+            if os.environ["REPSENSE_EPHEMERAL"] != "accept-reset" or len(
+                set(reviewers.values())
+            ) != len(reviewers):
+                raise ValueError
+            until = int(os.environ["REPSENSE_UNTIL"])
+            if until <= time.time():
+                return public_service()
+            ledger = TemporaryLedger(budget, costs, until)
+            if "REPSENSE_COWORK_KEYS" in os.environ:
+                keys = json.loads(os.environ["REPSENSE_COWORK_KEYS"], object_pairs_hook=unique)
+                if not (
+                    isinstance(keys, dict)
+                    and keys
+                    and len(keys) == len(set(keys.values()))
+                    and all(
+                        re.fullmatch("[a-f0-9]{64}", k)
+                        and k not in reviewers
+                        and v in reviewers.values()
+                        for k, v in keys.items()
+                    )
+                ):
+                    raise ValueError
+                bridge = WeeklyBridge(keys, ledger)
+        else:
+            ledger = Ledger(Path("/data/review.db"), budget, costs)
         ledger.ready()
     except Exception:
         raise RuntimeError(
-            "Check reviewer hashes, reviewed spending caps and writable persistent ledger."
+            "Check reviewer hashes, reviewed spending caps, window and ledger configuration."
         ) from None
+    lessons = None
     if os.getenv("REPSENSE_DUBBING") == "on":
-        from .academy import AZURE
+        from .academy import storage_host_allowed
 
-        if not AZURE.fullmatch(os.getenv("REPSENSE_DUB_STORAGE_HOST", "")):
+        storage = os.getenv("REPSENSE_DUB_STORAGE_HOST", "")
+        if not storage_host_allowed(storage) and not (temporary and storage == "api.sarvam.ai"):
             raise RuntimeError("Confirm the exact authorized Dubbing storage host first.")
-    if os.getenv("REPSENSE_DUBBING") == "on" or os.getenv("REPSENSE_PRIVATE_AUDIO") == "on":
-        from package_academy import installed
+    if os.getenv("REPSENSE_DUBBING") == "on" or os.getenv("REPSENSE_PRIVATE_AUDIO") in (
+        "on",
+        "mount",
+    ):
+        from package_academy import installed, mounted
 
         try:
-            installed()
+            if temporary and os.getenv("REPSENSE_PRIVATE_AUDIO") == "mount":
+                lessons = mounted()
+            else:
+                installed()
         except Exception:
             raise RuntimeError("Restore the authorized private Academy edition first.") from None
-    return Hosted(create_app(hosted_host=host), host, ledger, reviewers)
+    return Hosted(
+        create_app(hosted_host=host, lessons=lessons),
+        host,
+        ledger,
+        reviewers,
+        public=public_service() if temporary else None,
+        bridge=bridge,
+    )

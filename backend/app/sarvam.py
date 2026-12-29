@@ -233,6 +233,8 @@ class SarvamCoach:
             if len(payload["messages"]) > 2
             else http_failure(response, key, payload["messages"][-1]["content"])
         )
+        if response.status_code == 402:
+            raise ProviderError(402, "Check the provider credit balance.", diagnostic)
         if response.status_code in (401, 403):
             raise ProviderError(
                 503, "Sarvam access was denied. Check backend configuration.", diagnostic

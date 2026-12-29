@@ -450,7 +450,7 @@ def failed_smoke(monkeypatch, capsys, caplog):
     ("upstream", "code", "local"),
     [
         (400, "invalid_request_error", 502),
-        (402, "insufficient_quota_error", 502),
+        (402, "insufficient_quota_error", 402),
         (403, "invalid_api_key_error", 503),
         (404, "not_found_error", 502),
         (429, "rate_limit_exceeded_error", 503),

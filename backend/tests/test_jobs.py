@@ -4,17 +4,20 @@ import json
 import struct
 import wave
 import zlib
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
 import httpx
 import pytest
 from pydantic import SecretStr
 
-from app.academy import pcm, signed
+from app.academy import STUDIO_S3, DubError, export_pcm, pcm, signed
 from app.jobs import Gateway, Jobs
 from app.main import RateLimit, create_app
 from app.mock import MockCoach
 from app.sarvam import SarvamCoach
 from app.sheets import example, fixture, preview, validate_sheet
+from recover_dub import recover
 
 pytestmark = pytest.mark.anyio
 TOKEN = "b" * 64
@@ -122,17 +125,171 @@ async def test_untrusted_rows():
         preview(body, "demo")
 
 
-async def test_real_contract_offline(lesson):
+def s3_link(upload=True, *, age=0, **changes):
+    stamp = (datetime.now(UTC) - timedelta(seconds=age)).strftime("%Y%m%dT%H%M%SZ")
+    fields = {
+        "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+        "X-Amz-Credential": f"TESTONLY/{stamp[:8]}/ap-south-1/s3/aws4_request",
+        "X-Amz-Date": stamp,
+        "X-Amz-Expires": "600",
+        "X-Amz-SignedHeaders": "host",
+        "X-Amz-Security-Token": "synthetic+/=",
+        "X-Amz-Signature": "a" * 64,
+    }
+    fields.update(changes)
+    path = f"source/{JOB}.mp4" if upload else "outputs/hi-IN.wav"
+    return f"https://{STUDIO_S3}/a/b/{JOB}/c/{path}?{urlencode(fields)}"
+
+
+async def test_s3_uses_only_the_pinned_job_and_signed_fields():
+    url = s3_link()
+    assert signed(url, JOB, STUDIO_S3, True) == url
+    assert signed(s3_link(False), JOB, STUDIO_S3)
+    with pytest.raises(DubError, match="storage_unconfigured"):
+        signed(url, JOB, "", True)
+    with pytest.raises(DubError, match="storage_host"):
+        signed(url, JOB, HOST, True)
+    with pytest.raises(DubError, match="signed_job_path"):
+        signed(url, JOB, STUDIO_S3, False)
+    for bad in (
+        url.replace(STUDIO_S3, "other.s3.amazonaws.com"),
+        url.replace(STUDIO_S3, STUDIO_S3 + ".invalid"),
+        url.replace(STUDIO_S3, STUDIO_S3 + "@127.0.0.1"),
+        url.replace(STUDIO_S3, STUDIO_S3 + ":443"),
+        url.replace("https:", "http:"),
+        url.replace("/a/", "/./"),
+        url.replace("/b/", "/%2e%2e/"),
+        url.replace(JOB, "other", 1),
+        url.replace(f"{JOB}.mp4", "other.mp4"),
+        url.replace("/source/", "/out/"),
+        url.replace("X-Amz-Signature", "sig"),
+        url + "&X-Amz-Signature=duplicate",
+        url.split("?")[0] + "?sig=synthetic",
+        s3_link(age=901),
+        s3_link(age=-1800),
+        s3_link(**{"X-Amz-Expires": "604801"}),
+        s3_link(**{"X-Amz-SignedHeaders": "authorization;host"}),
+        s3_link(**{"X-Amz-Signature": "invalid"}),
+        s3_link(**{"X-Amz-Security-Token": ""}),
+        s3_link(**{"X-Amz-Algorithm": "other"}),
+        s3_link(**{"X-Amz-Credential": "other"}),
+    ):
+        with pytest.raises(DubError):
+            signed(bad, JOB, STUDIO_S3, True)
+
+
+@pytest.mark.parametrize(
+    "case", ["ok", "wrong_job", "other_bucket", "stale", "redirect", "duplicate"]
+)
+async def test_existing_export_recovery_only(case, lesson, caplog, capsys):
+    url = s3_link(False, **{"response-content-disposition": 'attachment; filename="private.wav"'})
+    if case == "wrong_job":
+        url = url.replace(JOB, "other")
+    if case == "other_bucket":
+        url = url.replace(STUDIO_S3, "other.s3.amazonaws.com")
+    if case == "duplicate":
+        url += "&X-Amz-Signature=" + "b" * 64
+    calls, reports = [], []
+
+    def handle(req):
+        calls.append(req.method)
+        assert req.method == "GET"
+        if len(calls) == 1:
+            assert req.url.host == "api.sarvam.ai"
+            assert req.url.path == f"/dubbing/jobs/{JOB}/export-status"
+            assert req.headers["api-subscription-key"] == "fake-test"
+            item = dict(
+                target_language="hi-IN",
+                export_type="audio",
+                status="completed",
+                is_stale=case == "stale",
+                download_url=url,
+            )
+            return httpx.Response(
+                200, json={"status": "success", "data": {"job_id": JOB, "exports": [item]}}
+            )
+        assert str(req.url) == url and req.url.host == STUDIO_S3
+        assert not {"api-subscription-key", "cookie", "authorization"}.intersection(req.headers)
+        if case == "redirect":
+            return httpx.Response(302, headers={"Location": "https://other.invalid/"})
+        return httpx.Response(200, content=lesson)
+
+    gateway = Gateway(SecretStr("fake-test"), httpx.MockTransport(handle))
+    if case == "redirect":
+        with pytest.raises(DubError, match="storage_http"):
+            await recover(gateway, JOB, reports.append)
+    else:
+        audio = await recover(gateway, JOB, reports.append)
+        assert audio == (lesson if case == "ok" else None)
+    assert calls == ["GET"] * (2 if case in ("ok", "redirect") else 1)
+    if case == "ok":
+        assert reports[0]["additional_vs_upload"] == ["response-content-disposition"]
+        assert not reports[0]["validation_failures"]
+    output = json.dumps(reports) + caplog.text + capsys.readouterr().out
+    for value in (JOB, "private.wav", "fake-test", "synthetic", "a" * 64, "https://"):
+        assert value not in output
+
+
+async def test_get_only_overrides():
+    override = {"response-content-disposition": 'attachment; filename="example 1.wav"'}
+    link = s3_link(False, **override)
+    assert signed(link, JOB, STUDIO_S3) == link
+    with pytest.raises(DubError):
+        signed(s3_link(**override), JOB, STUDIO_S3, True)
+    with pytest.raises(DubError):
+        signed(link + "&response-content-disposition=duplicate", JOB, STUDIO_S3)
+    for name, value in [
+        ("response-content-type", "audio/wav"),
+        ("x-id", "PutObject"),
+        ("response-content-disposition", "x\r\nbad"),
+        ("extra", "x"),
+    ]:
+        with pytest.raises(DubError):
+            signed(s3_link(False, **{name: value}), JOB, STUDIO_S3)
+
+
+@pytest.mark.parametrize("codec,bits", [(1, 24), (1, 32), (3, 32)])
+async def test_recovered_wav_is_canonical_and_bounded(codec, bits):
+    frame = (
+        struct.pack("<f", 0.25) if codec == 3 else (1 << (bits - 3)).to_bytes(bits // 8, "little")
+    )
+    payload = frame * 16000
+    fmt = struct.pack("<HHIIHH", codec, 1, 16000, 16000 * len(frame), len(frame), bits)
+    body = (
+        b"WAVEfmt "
+        + struct.pack("<I", len(fmt))
+        + fmt
+        + b"data"
+        + struct.pack("<I", len(payload))
+        + payload
+    )
+    wav = b"RIFF" + struct.pack("<I", len(body)) + body
+    out = export_pcm(wav)
+    assert pcm(out) == out and len(out) == 32044
+    with pytest.raises(DubError):
+        export_pcm(wav[:-1])
+    if codec == 3:
+        with pytest.raises(DubError):
+            export_pcm(wav[:-4] + struct.pack("<f", float("nan")))
+
+
+@pytest.mark.parametrize("s3", [False, True])
+async def test_real_contract_offline(lesson, s3, caplog):
     calls = []
+    upload = s3_link() if s3 else URL
+    download = s3_link(False) if s3 else f"https://{HOST}/out.wav?sig=demo"
 
     async def handle(req):
         path = req.url.path
         calls.append(path)
-        if req.url.query.startswith(b"sig="):
+        if str(req.url) in (upload, download):
             assert not {"api-subscription-key", "authorization", "cookie"}.intersection(req.headers)
             if req.method == "PUT":
-                assert req.content == lesson and req.headers["x-ms-blob-type"] == "BlockBlob"
+                assert str(req.url) == upload and req.content == lesson
+                assert req.headers["content-type"] == "audio/wav"
+                assert req.headers.get("x-ms-blob-type") == (None if s3 else "BlockBlob")
                 return httpx.Response(201)
+            assert str(req.url) == download and req.method == "GET"
             return httpx.Response(200, content=lesson)
         assert req.headers["api-subscription-key"] == "fake-test"
         if path.endswith("/extract"):
@@ -156,7 +313,9 @@ async def test_real_contract_offline(lesson):
                 editor_flow=False,
                 export_options=["audio"],
             )
-            data = dict(job_id=JOB, processing_started=False, voice_cloning=False, upload_url=URL)
+            data = dict(
+                job_id=JOB, processing_started=False, voice_cloning=False, upload_url=upload
+            )
         elif path.endswith("/start"):
             data = dict(job_id=JOB, status="processing")
         elif path.endswith("/live-status"):
@@ -170,13 +329,16 @@ async def test_real_contract_offline(lesson):
                         export_type="audio",
                         is_stale=False,
                         status="completed",
-                        download_url=f"https://{HOST}/out.wav?sig=demo",
+                        download_url=download,
                     )
                 ]
             )
         return httpx.Response(200, json={"status": "success", "data": data})
 
     jobs, c = client(handle)
+    if s3:
+        jobs.gateways["dub"].host = STUDIO_S3
+        assert jobs.dub_readiness() == "pinned"
     async with c:
         for path, args in [
             ("/api/import", dict(content=fixture(), headers=DOC)),
@@ -187,6 +349,7 @@ async def test_real_contract_offline(lesson):
             status = await c.get("/api/jobs/status")
             assert status.json()["state"] == "completed", calls
             assert JOB not in status.text and "sig=" not in status.text
+            assert "X-Amz" not in status.text + caplog.text
             if path.endswith("dub"):
                 assert (await c.get("/api/jobs/audio")).content == lesson
             await c.delete("/api/jobs")
@@ -208,6 +371,36 @@ async def test_real_contract_offline(lesson):
 async def test_destination(bad):
     with pytest.raises(ValueError):
         signed(URL.replace("https://api.sarvam.ai", bad), JOB, HOST, True)
+
+
+@pytest.mark.parametrize(
+    ("link", "reason"),
+    [
+        (URL + "#private", "signed_url"),
+        (URL + "x" * 4096, "signed_length"),
+        (URL.replace("https:", "http:"), "signed_scheme"),
+        (URL.replace(JOB, "%2e%2e"), "signed_path"),
+        (URL.replace(JOB, "other"), "signed_job_path"),
+        (URL + "&x=1" * 40, "signed_query"),
+        (URL.replace("sig=", "token="), "signed_missing_sig"),
+        (URL + "&sig=private", "signed_duplicate_sig"),
+        (URL.replace("synthetic", "%20"), "signed_empty_sig"),
+        (URL.replace("api.sarvam.ai", "127.0.0.1").split("?")[0], "storage_host"),
+    ],
+)
+async def test_link_diagnostic_is_only_a_rule(link, reason):
+    with pytest.raises(DubError) as exc:
+        signed(link, JOB, HOST, True)
+    assert str(exc.value) == reason
+
+
+async def test_exact_account_and_unmodified_signature():
+    link = f"https://{HOST}/container/source.mp4?sp=w&sig=a%2Bb%2Fc%3D"
+    assert signed(link, JOB, HOST, True) == link
+    with pytest.raises(DubError, match="storage_unconfigured"):
+        signed(link, JOB, "", True)
+    with pytest.raises(DubError, match="storage_host"):
+        signed(link, JOB, "other.blob.core.windows.net", True)
 
 
 async def test_mock_audio_cancel_expire(lesson):
@@ -280,7 +473,7 @@ async def test_failure_stops(case, lesson):
         ("cloning", "create", "cloning_unconfirmed", None),
         ("wronghost", "upload_link", "storage_host", None),
         ("unconfigured", "upload_link", "storage_unconfigured", None),
-        ("signature", "upload_link", "signed_url", None),
+        ("signature", "upload_link", "signed_missing_sig", None),
         ("storage", "upload", "storage_http", 403),
         ("start", "start", "invalid_response", None),
         ("timeout", "progress", "timeout", None),
@@ -415,3 +608,45 @@ async def test_local_dub_readiness_no_network_and_no_host_disclosure(lesson):
         assert (await c.post("/api/academy/dub", json=DUB)).status_code == 403
         assert jobs.limits["dub"].total == 0
         assert not calls
+
+
+async def test_configured_dub_quota_across_languages(monkeypatch, lesson):
+    monkeypatch.setenv("REPSENSE_MODE", "live")
+    monkeypatch.setenv("REPSENSE_DUBBING", "on")
+    monkeypatch.setenv("REPSENSE_DUB_STORAGE_HOST", STUDIO_S3)
+    monkeypatch.setenv("REPSENSE_DUB_MAX_JOBS", "2")
+    monkeypatch.setenv("REPSENSE_VOICE", "off")
+    monkeypatch.setattr("app.main._live_key", lambda: SecretStr("fake-test"))
+    app = create_app()
+    jobs = app.state.jobs
+    assert jobs.limits["sheet"].ceiling == 1
+    assert jobs.limits["dub"].per_minute == 4
+    calls = []
+    resume = asyncio.Event()
+
+    async def handle(req):
+        calls.append(json.loads(req.content)["target_langs"])
+        await resume.wait()
+        return httpx.Response(403)
+
+    jobs.gateways["dub"].transport = httpx.MockTransport(handle)
+    headers = {"x-repsense-mode": "live", "x-repsense-job": TOKEN}
+    path = "/api/academy/dub"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost", headers=headers
+    ) as c:
+        assert (await c.post(path, json=DUB)).status_code == 409
+        c.headers["x-repsense-confirm"] = "yes"
+        assert (await c.post(path, json=DUB)).status_code == 202
+        second = {"x-repsense-job": "c" * 64}
+        tamil = dict(DUB, target="ta-IN")
+        assert (await c.post(path, json=tamil, headers=second)).status_code == 409
+        resume.set()
+        await jobs.active[TOKEN].task
+        assert jobs.dub_readiness() == "pinned"
+        assert (await c.post(path, json=tamil, headers=second)).status_code == 202
+        await jobs.active["c" * 64].task
+        assert jobs.dub_readiness() == "used"
+        await c.delete("/api/jobs")
+        assert (await c.post(path, json=DUB)).status_code == 429
+        assert calls == [["hi-IN"], ["ta-IN"]]

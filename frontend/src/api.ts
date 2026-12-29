@@ -71,6 +71,7 @@ export async function checkHealth(
 export class CoachingError extends Error {}
 
 const errors: Record<number, string> = {
+  402: "Live coaching is out of credits. Ask the owner to check billing.",
   409: "The coach mode changed. Reload this page before sending.",
   422: "Check your question and language, then try again.",
   429: "Too many requests. Wait a minute before sending another question.",

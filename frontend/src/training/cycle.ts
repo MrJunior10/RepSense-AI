@@ -255,8 +255,12 @@ export class CycleAnalyzer {
         at - this.since >= cfg.dwellMs &&
         this.peak - change >= cfg.reversalChange &&
         this.farthest - travel >= cfg.peakTravel * 0.2
-      )
+      ) {
         this.enter(phase.returning, at);
+        // A low-frame-rate capture may first show reversal at home. Include
+        // this sample in the return hold, still requiring a later confirmation.
+        this.holds(home, at);
+      }
     } else if (this.state === phase.returning) {
       if (change >= this.peak - cfg.reversalChange * 0.4) this.enter(phase.peak, at);
       else if (this.holds(home, at)) {

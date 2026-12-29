@@ -64,6 +64,17 @@ async function start(page = "Workout Planner") {
   click(page);
   return request;
 }
+test("the planner Academy action names the movement and opens its lesson", async () => {
+  await start();
+  const action = screen.getByRole("button", { name: "View in Academy: Shoulder roll" });
+  expect(action.textContent?.trim()).toBe("View in Academy");
+  fireEvent.click(action);
+  expect(location.hash).toBe("#exercise-academy");
+  expect(screen.getByLabelText("Original English narration").getAttribute("src")).toBe(
+    "/api/academy/source/roll",
+  );
+});
+
 test.each(["Workout Planner", "AI Coach"])(
   "discovery from %s requires review before a swap",
   async (page) => {
@@ -213,7 +224,7 @@ test("local catalog filters work without a server query and preserve the reflect
   expect(screen.queryByRole("button", { name: /with Hammer curl/ })).toBeNull();
   expect(req).toHaveBeenCalledTimes(2);
   click("Reset library");
-  click("Learn Heel raise in Academy");
+  click("View in Academy: Heel raise");
   expect(screen.getByLabelText("Original English narration").getAttribute("src")).toBe(
     "/api/academy/source/heel",
   );
@@ -224,4 +235,20 @@ test("local catalog filters work without a server query and preserve the reflect
   click("Confirm");
   click("Fitness Journal");
   expect(screen.queryByDisplayValue("Unfinished reflection")).toBeNull();
+});
+
+test("simpler wording preserves movement guidance without modifying the prescription", async () => {
+  const request = await start();
+  click("Adapt workout");
+  click("Simplify the instructions");
+  request.mockResolvedValueOnce(
+    Response.json({ mode: "mock", intent: "simplify", status: "review", probability: null }),
+  );
+  click("Review change");
+  expect(await screen.findByText(/Short cues for your weekly/)).toBeTruthy();
+  expect(screen.getByText(/Lift one foot at a time/)).toBeTruthy();
+  expect(screen.getByText(/Follow your original sets/)).toBeTruthy();
+  expect(screen.queryByText("Apply change")).toBeNull();
+  click("I need a recovery day");
+  expect(screen.queryByText(/Short cues for your weekly/)).toBeNull();
 });

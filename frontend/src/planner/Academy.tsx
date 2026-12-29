@@ -1,5 +1,6 @@
-import { Headphones } from "lucide-react";
+import { GraduationCap, Headphones } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { reviewPrefix } from "../access";
 import type { Connection, DubReadiness } from "../api";
 import { type Move, names } from "./journal";
 import tutorials from "./tutorials.json";
@@ -7,9 +8,33 @@ import { useJob } from "./useJob";
 import "./jobs.css";
 
 export type Lesson = keyof typeof tutorials;
+const localPlayback =
+  typeof document !== "undefined" && location.hostname === "127.0.0.1" && !reviewPrefix
+    ? document.querySelector<HTMLMetaElement>('meta[name="repsense-local-playback"]')?.content
+    : undefined;
+export const recoveredLesson = !!localPlayback;
 export function lessonFor(move: Move): move is Lesson {
   return Object.hasOwn(tutorials, move);
 }
+export function AcademyAction({
+  lesson,
+  open,
+}: {
+  lesson: Lesson;
+  open: (lesson: Lesson) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="secondary-action"
+      aria-label={`View in Academy: ${names[lesson]}`}
+      onClick={() => open(lesson)}
+    >
+      <GraduationCap size={17} aria-hidden="true" /> View in Academy
+    </button>
+  );
+}
+
 export function Academy({
   mode,
   lesson = "heel",
@@ -26,7 +51,9 @@ export function Academy({
   const tone = mode === "mock" && toneOnly;
   const job = useJob(mode, "dub");
   const allowed =
-    mode === "mock" || (mode === "live" && (readiness === "pinned" || readiness === "sarvam-only"));
+    !recoveredLesson &&
+    (mode === "mock" ||
+      (mode === "live" && (readiness === "pinned" || readiness === "sarvam-only")));
   const readinessLabel: Record<DubReadiness, string> = {
     off: "Dubbing is off on this backend. Original lessons remain available.",
     used: "The local dubbing allowance is spent. Check the existing job and charges before any new attempt.",
@@ -45,6 +72,27 @@ export function Academy({
   const title = names[lesson];
   const tutorial = tutorials[lesson];
   const [captions, setCaptions] = useState("");
+  useEffect(() => {
+    if (!recoveredLesson || lesson !== "press" || mode === "checking") return;
+    const abort = new AbortController();
+    fetch("/api/jobs/audio", {
+      cache: "no-store",
+      redirect: "error",
+      mode: "same-origin",
+      headers: { "X-RepSense-Playback": localPlayback ?? "" },
+      signal: abort.signal,
+    })
+      .then(async (r) => {
+        if (!r.ok || r.headers.get("content-type") !== "audio/wav") throw Error();
+        const blob = await r.blob();
+        if (blob.size < 44 || blob.size > 5_000_000) throw Error();
+        if (!abort.signal.aborted) setOutput(URL.createObjectURL(blob));
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) fail(true);
+      });
+    return () => abort.abort();
+  }, [lesson, mode]);
   useEffect(() => {
     const cue = `WEBVTT\n\n00:00:00.000 --> 00:00:30.000\n${tutorial.script}\n`;
     const url = URL.createObjectURL(new Blob([cue], { type: "text/vtt" }));
@@ -91,11 +139,11 @@ export function Academy({
         <blockquote>{tutorial.script}</blockquote>
         <audio
           controls
-          preload="none"
+          preload="metadata"
           ref={original}
           onPlay={() => dubbed.current?.pause()}
           aria-label={tone ? "Sample tone" : "Original English narration"}
-          src={`/api/academy/source/${lesson}`}
+          src={`${reviewPrefix}/api/academy/source/${lesson}`}
           onError={() => setUnavailable(true)}
         >
           <track kind="captions" srcLang="en" label="English" src={captions || undefined} />
@@ -105,6 +153,7 @@ export function Academy({
           Dub language
           <select
             value={target}
+            disabled={recoveredLesson}
             onChange={(e) => {
               reset();
               setTarget(e.target.value as "hi" | "ta");
@@ -114,12 +163,18 @@ export function Academy({
             <option value="ta">Tamil · தமிழ்</option>
           </select>
         </label>
-        {mode === "live" ? (
+        {recoveredLesson ? (
+          <p>
+            {lesson === "press"
+              ? "Existing Hindi export · Local playback"
+              : "Select Wall push-up to play the existing Hindi export."}
+          </p>
+        ) : mode === "live" ? (
           <p>
             Sarvam receives this synthetic tutorial for one preset voice dub. Cloning off. Estimated
             up to ₹5.34 at ₹40/min before taxes. Check API access, rights, retention and balance
-            separately from Studio credits. One attempt per backend process. Leaving stops local
-            checks only.
+            separately from Studio credits. Each submission counts toward the shared allowance.
+            Leaving stops local checks only.
           </p>
         ) : (
           <p>
@@ -162,6 +217,7 @@ export function Academy({
         )}
       </fieldset>
       <p role="status">{job.status}</p>
+      {recoveredLesson && failed && !output && <p role="alert">Recovered audio unavailable.</p>}
       {output && (
         <>
           <b>
@@ -174,6 +230,14 @@ export function Academy({
           <audio
             controls
             ref={dubbed}
+            onEnded={(event) => {
+              if (recoveredLesson && event.currentTarget.played.length > 0)
+                void fetch("/playback-ended", {
+                  mode: "same-origin",
+                  redirect: "error",
+                  headers: { "X-RepSense-Playback": localPlayback ?? "" },
+                }).catch(() => {});
+            }}
             onPlay={() => original.current?.pause()}
             aria-label={title}
             src={output}

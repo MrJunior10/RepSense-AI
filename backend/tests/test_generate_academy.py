@@ -83,6 +83,16 @@ def test_exact_contract_three_requests_and_atomic_academy_selection(workspace, c
     assert sent == ["press", "heel", "roll"]
     pins = json.loads(academy.PINS.read_bytes())
     assert pins["edition"] == academy.BULBUL
+    from package_academy import mounted
+
+    for name in sent:
+        (workspace / f"{name}.wav.b64").write_bytes(
+            base64.b64encode((workspace / f"{name}.wav").read_bytes())
+        )
+    assert mounted(workspace) == {name: academy.source(name) for name in sent}
+    (workspace / "press.wav.b64").write_bytes(base64.b64encode(sample(9)))
+    with pytest.raises(ValueError):
+        mounted(workspace)
     backup = workspace / "originals"
     assert (backup / "tutorials.json").read_bytes() == author.TUTORIALS.read_bytes()
     assert json.loads((backup / academy.PINS.name).read_bytes()) == academy.ORIGINAL

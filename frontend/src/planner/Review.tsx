@@ -1,5 +1,6 @@
 import { ClipboardCheck, Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { apiFetch, weeklyBridge } from "../access";
 import type { Connection, Mode } from "../api";
 import sample from "./cowork/fictional.json";
 import instructions from "./cowork/SKILL.md?raw";
@@ -177,6 +178,71 @@ function save(name: string, text: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+export function WeeklyAccess({ summary }: { summary: string }) {
+  const [status, notify] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [fictional, choose] = useState(true);
+  const week = fictional ? sample : JSON.parse(summary);
+  const payload = JSON.stringify(
+    {
+      schema: week.schema,
+      fictional: week.fictional,
+      currentPlannedSessions: week.currentPlannedSessions,
+      loggedSessions: week.loggedSessions,
+      loggedMinutes: week.loggedMinutes,
+    },
+    null,
+    2,
+  );
+  async function grant(allow: boolean) {
+    setBusy(true);
+    try {
+      const r = await apiFetch(
+        "/api/week",
+        allow
+          ? {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-RepSense-Confirm": "yes" },
+              body: payload,
+              signal: AbortSignal.timeout(8000),
+            }
+          : { method: "DELETE", signal: AbortSignal.timeout(8000) },
+      );
+      if (r.status !== 204) throw Error();
+      notify(
+        allow
+          ? "One read authorized for up to 60 seconds. Ask Cowork to use reviewed_week now. Delivery is unconfirmed."
+          : "Unused access revoked.",
+      );
+    } catch {
+      notify("Could not confirm access. Revoke or wait 60 seconds before trying again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <fieldset disabled={busy}>
+      <legend>Private connector access</legend>
+      <p>
+        Only use with your own verified connector. Anyone with its personal key can read this
+        snapshot once. No reflections or journal text. Revoking cannot recall delivered data.
+      </p>
+      <label>
+        <input type="checkbox" checked={fictional} onChange={(e) => choose(e.target.checked)} /> Use
+        fictional example
+      </label>
+      <pre>{payload}</pre>
+      <button type="button" onClick={() => grant(true)}>
+        Allow Cowork to read these totals once
+      </button>
+      <button type="button" onClick={() => grant(false)}>
+        Revoke unused access
+      </button>
+      <p role="status">{status}</p>
+    </fieldset>
+  );
+}
+
 export function WeeklyExport({ log, planned }: { log: Entry[]; planned: number }) {
   const [note, edit] = useState("");
   const [time, shareTime] = useState(true);
@@ -226,9 +292,7 @@ export function WeeklyExport({ log, planned }: { log: Entry[]; planned: number }
           placeholder="In your own words"
         />
       </label>
-      <p>
-        Journal entries are excluded. Cowork is disconnected. Download only what you want to share.
-      </p>
+      <p>Journal entries are excluded. Downloads stay on your device.</p>
       <div className="tool-preview">
         <strong>{log.length} sessions logged</strong>
         {target && <p>Weekly target · {planned} sessions</p>}
@@ -253,11 +317,12 @@ export function WeeklyExport({ log, planned }: { log: Entry[]; planned: number }
         Clear draft
       </button>
       <p role="status">{message}</p>
+      {weeklyBridge && <WeeklyAccess summary={summary} />}
       <h3>Manual Cowork handoff</h3>
       <p>
-        Nothing is uploaded. If authorized, open a private Cowork chat. Paste the review
-        instructions and the summary you approved. Start with the fictional example. Check retention
-        and cost before sharing.
+        For manual sharing, if authorized, open a private Cowork chat. Paste the review instructions
+        and the summary you approved. Start with the fictional example. Check retention and cost
+        before sharing.
       </p>
       <button type="button" onClick={() => save("weekly-review.md", instructions)}>
         Review instructions

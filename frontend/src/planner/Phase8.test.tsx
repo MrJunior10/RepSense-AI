@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { companion } from "../voice/agentSession";
 import { Companion } from "../voice/Companion";
 import { initial } from "./journal";
-import { Review, reviewPayload, WeeklyExport } from "./Review";
+import { Review, reviewPayload, WeeklyAccess, WeeklyExport } from "./Review";
 
 afterEach(() => {
   cleanup();
@@ -110,9 +110,27 @@ test("mock rehearsal never requests audio or a session and ends on navigation", 
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
   const ui = render(<Companion mode="mock" onActive={onActive} />);
-  expect(screen.getByLabelText("Starting language").querySelectorAll("option")).toHaveLength(2);
+  const select = screen.getByLabelText("Starting language") as HTMLSelectElement;
+  expect(Array.from(select.options, (o) => o.value)).toEqual([
+    "English",
+    "Hindi",
+    "Bengali",
+    "Gujarati",
+    "Kannada",
+    "Malayalam",
+    "Marathi",
+    "Odia",
+    "Punjabi",
+    "Tamil",
+    "Telugu",
+  ]);
+  expect(select.value).toBe("English");
+  fireEvent.click(screen.getByLabelText(/Rehearse/));
+  fireEvent.change(select, { target: { value: "Bengali" } });
+  expect((screen.getByText("Start demo") as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByLabelText(/Rehearse/));
   fireEvent.click(screen.getByText("Start demo"));
+  expect(screen.getByText(/এই সপ্তাহে/).lang).toBe("bn");
   fireEvent.click(screen.getByText("Mute"));
   expect(screen.getByText("Demo muted")).toBeTruthy();
   ui.unmount();
@@ -123,8 +141,9 @@ test("mock rehearsal never requests audio or a session and ends on navigation", 
 
 function fakeDevices() {
   const sound = { start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() };
+  const createSource = vi.fn(() => sound);
   const input = { connect: vi.fn(), disconnect: vi.fn() };
-  const track = { enabled: true, stop: vi.fn() };
+  const track = { enabled: true, stop: vi.fn(), getSettings: () => ({ echoCancellation: true }) };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   const getUserMedia = vi.fn().mockResolvedValue(stream);
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
@@ -141,7 +160,7 @@ function fakeDevices() {
     close = close;
     onopen?: () => void;
     onmessage?: (e: { data: string | ArrayBuffer }) => void;
-    onclose?: () => void;
+    onclose?: (event?: { code: number; reason: string }) => void;
     constructor() {
       sockets.push(this);
     }
@@ -155,23 +174,91 @@ function fakeDevices() {
       disconnect = vi.fn();
     },
   );
+  const createBuffer = vi.fn(() => ({
+    duration: 0.1,
+    getChannelData: () => new Float32Array(1600),
+  }));
   vi.stubGlobal(
     "AudioContext",
     class {
       sampleRate = 16000;
-      audioWorklet = { addModule: vi.fn() };
+      audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
       resume = vi.fn();
       close = vi.fn().mockResolvedValue(null);
       currentTime = 0;
-      createBuffer = () => ({ duration: 0.1, getChannelData: () => new Float32Array(1600) });
-      createBufferSource = () => sound;
+      createBuffer = createBuffer;
+      createBufferSource = createSource;
       createMediaStreamSource = () => input;
     },
   );
   const fetch = vi.fn().mockResolvedValue(Response.json({ ticket: "a".repeat(64), seconds: 45 }));
   vi.stubGlobal("fetch", fetch);
-  return { input, sound, sockets, getUserMedia, track, fetch, stream, send, close, port };
+  return {
+    input,
+    sound,
+    sockets,
+    getUserMedia,
+    track,
+    fetch,
+    stream,
+    send,
+    close,
+    port,
+    createBuffer,
+    createSource,
+  };
 }
+test("SDK output rate changes affect only playback and close details stay private", async () => {
+  const { sockets, createBuffer, track, fetch } = fakeDevices();
+  const done = vi.fn();
+  companion("English", vi.fn(), done);
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  const ws = sockets[0];
+  ws?.onmessage?.({ data: "listening" });
+  for (const rate of [24000, 8000, 22050, 44100, 48000, 96000, 16000]) {
+    ws?.onmessage?.({ data: `pcm:${rate}` });
+    ws?.onmessage?.({ data: new ArrayBuffer(1280) });
+    expect(createBuffer).toHaveBeenLastCalledWith(1, 640, rate);
+  }
+  ws?.onclose?.({ code: 1011, reason: "private reason" });
+  expect(done).toHaveBeenCalledWith(
+    "Voice bridge stopped (1011). Check the backend diagnostic and usage.",
+  );
+  expect(track.stop).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+test.each([7999, 96001])("rejects out-of-range playback rate %i", async (rate) => {
+  const { sockets, createBuffer, track } = fakeDevices();
+  const done = vi.fn();
+  companion("English", vi.fn(), done);
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  const ws = sockets[0];
+  ws?.onmessage?.({ data: "listening" });
+  ws?.onmessage?.({ data: `pcm:${rate}` });
+  expect(done).toHaveBeenCalledWith("Unsupported playback sample rate. Check usage.");
+  expect(createBuffer).not.toHaveBeenCalled();
+  expect(track.stop).toHaveBeenCalledOnce();
+});
+test("starting language reaches the live ticket request only after renewed consent", async () => {
+  const { fetch, getUserMedia } = fakeDevices();
+  fetch.mockResolvedValue(Response.json({}, { status: 403 }));
+  render(<Companion mode="live" enabled onActive={vi.fn()} />);
+  const consent = screen.getByLabelText(/one paid conversation/) as HTMLInputElement;
+  fireEvent.click(consent);
+  fireEvent.change(screen.getByLabelText("Starting language"), { target: { value: "Odia" } });
+  expect(consent.checked).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(consent);
+  fireEvent.click(screen.getByText("Start conversation"));
+  await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toEqual({
+    mode: "live",
+    confirmed: true,
+    language: "Odia",
+  });
+  expect(getUserMedia).not.toHaveBeenCalled();
+});
+
 test("gateway refusal never opens the microphone", async () => {
   const { getUserMedia, fetch } = fakeDevices();
   fetch.mockResolvedValue(Response.json({}, { status: 503 }));
@@ -226,20 +313,72 @@ test("session deadline releases microphone and transport", async () => {
 });
 
 test("agent interruption and end release queued playback and input", async () => {
-  const { sockets, sound, input, track } = fakeDevices();
+  const { sockets, sound, input, track, createSource, getUserMedia, port } = fakeDevices();
+  const queued = { start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() };
+  createSource.mockReturnValueOnce(sound).mockReturnValueOnce(queued);
+  const log = vi.spyOn(console, "info").mockImplementation(() => {});
   const done = vi.fn();
   companion("English", vi.fn(), done);
   await waitFor(() => expect(sockets).toHaveLength(1));
   const send = (data: string | ArrayBuffer) => sockets[0]?.onmessage?.({ data });
+  expect(getUserMedia).toHaveBeenCalledWith({
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: false,
+    },
+    video: false,
+  });
+  expect(input.connect).not.toHaveBeenCalled();
   send("listening");
+  expect(input.connect).toHaveBeenCalledOnce();
+  port.onmessage?.({ data: new ArrayBuffer(1280) });
   send(new ArrayBuffer(3200));
+  send(new ArrayBuffer(3200));
+  expect(queued.start).toHaveBeenCalledWith(0.1);
   send("interrupt");
   expect(sound.stop).toHaveBeenCalledOnce();
+  expect(queued.stop).toHaveBeenCalledOnce();
+  expect(queued.disconnect).toHaveBeenCalledOnce();
   send(new ArrayBuffer(3200));
+  expect(sound.start).toHaveBeenLastCalledWith(0);
   send("ended");
   expect(sound.stop).toHaveBeenCalledTimes(2);
   expect(sound.disconnect).toHaveBeenCalledTimes(2);
   expect(input.disconnect).toHaveBeenCalledOnce();
   expect(track.stop).toHaveBeenCalledOnce();
   expect(done).toHaveBeenCalledWith("Agent ended the session.");
+  const report = JSON.parse(log.mock.calls[0]?.[1]);
+  expect(report.echoCancellation).toBe(true);
+  expect(report.timing_ms).toMatchObject({ first_queue: 0, max_queue: 100 });
+  expect(report.timing_ms.first_scheduled).toBeGreaterThanOrEqual(report.timing_ms.first_audio);
+  expect(report.timing_ms.queue_cleared).toBeGreaterThanOrEqual(report.timing_ms.interrupt);
+  expect(Object.values(report.timing_ms).every(Number.isFinite)).toBe(true);
+  expect(JSON.stringify(log.mock.calls)).not.toContain("a".repeat(64));
+});
+
+test("private weekly grant is explicit, aggregate-only, fictional by default and revocable", async () => {
+  const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", send);
+  render(
+    <WeeklyAccess
+      summary={JSON.stringify({ loggedSessions: 1, reflection: "secret", fictional: false })}
+    />,
+  );
+  expect(send).not.toHaveBeenCalled();
+  const button = screen.getByRole("button", { name: /Allow Cowork/ });
+  fireEvent.click(button);
+  await screen.findByText(/Delivery is unconfirmed/);
+  expect(JSON.parse(send.mock.calls.at(0)?.[1].body)).toMatchObject({ fictional: true });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(button);
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  expect(JSON.parse(send.mock.calls.at(1)?.[1].body)).toEqual({
+    loggedSessions: 1,
+    fictional: false,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Revoke/ }));
+  await screen.findByText(/Unused access revoked/);
+  expect(send.mock.calls.at(2)?.[1].method).toBe("DELETE");
 });

@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "../App";
-import { key } from "./journal";
-import { validateHints } from "./Proposal";
+import { day, initial, key, useJournal } from "./journal";
+import { ProposalDialog, validateHints } from "./Proposal";
 
 const hints = {
   action: "preview",
@@ -74,3 +74,56 @@ it("reviews a coach draft without sending a log and changes only the confirmed n
   await click("Undo adjustment");
   expect(await screen.findByText("March in place + Shoulder roll")).toBeTruthy();
 });
+
+it("shares only selected totals and the last pair for one follow-up, and waits for approval", async () => {
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function () {
+    this.open = false;
+  };
+  const saved = JSON.stringify({
+    ...initial,
+    log: [{ date: day(), minutes: 12, slot: 0, moves: ["march", "roll"] }],
+  });
+  localStorage.setItem(key, saved);
+  const calls: unknown[] = [];
+  vi.stubGlobal("fetch", async (path: string, options: RequestInit) => {
+    if (path === "/api/plan/intent") return Response.json(hints);
+    if (path !== "/api/plan") throw Error();
+    calls.push(JSON.parse(String(options.body)).activity);
+    return Response.json({ mode: "live", moves: ["march", "roll", "heel", "press"] });
+  });
+  const opened = vi.fn();
+  render(<Harness opened={opened} />);
+  const click = async (name: string) =>
+    fireEvent.click(await screen.findByRole("button", { name }));
+  fireEvent.click(screen.getByLabelText(/Adjust my next workout/));
+  await click("Review preferences");
+  fireEvent.click(await screen.findByLabelText(/Share with 105B/));
+  await click("Request paid proposal");
+  await click("Back");
+  expect(opened).not.toHaveBeenCalled();
+  await click("Request paid proposal");
+  await click("Apply to next workout");
+  expect(calls).toEqual([
+    { lastMinutes: 12, lastMoves: ["march", "roll"], completedThisWeek: 1, nextSlot: 2 },
+    undefined,
+  ]);
+  expect(opened).toHaveBeenCalledOnce();
+  expect(localStorage.getItem(key)).toBe(saved);
+});
+
+function Harness({ opened }: { opened: () => void }) {
+  const store = useJournal();
+  return (
+    <ProposalDialog
+      store={store}
+      mode="live"
+      initialText="Easier workout"
+      language="en"
+      close={() => {}}
+      openPlan={opened}
+    />
+  );
+}

@@ -9,11 +9,14 @@ from .discovery import Query
 from .feature_client import FeatureClient
 from .models import Mode
 
-type Intent = Literal["time", "equipment", "easier", "upper", "replace", "rest", "safety", "other"]
+type Intent = Literal[
+    "time", "equipment", "easier", "simplify", "upper", "replace", "rest", "safety", "other"
+]
 CRITERIA = {
     "time": "Only asks for a shorter session or specifies time available today.",
     "equipment": "Has no dumbbells or wants to remove equipment.",
-    "easier": "Wants a gentler session or fewer sets.",
+    "easier": "Wants a gentler session or fewer sets, not simpler wording.",
+    "simplify": "Wants plain language or shorter exercise instructions without changing the workout.",
     "upper": "Wants more upper body work.",
     "replace": "Wants to swap a movement.",
     "rest": "Wants to take a day off or recover.",
@@ -70,6 +73,7 @@ def mock_choice(q: str) -> Intent:
         "time": r"\b(mins?|minutes?)\b",
         "equipment": r"(?:no |without |don't have |do not have |remove |haven't got )(?:any )?(?:dumbbells?|equipment|weights?)|bodyweight only",
         "easier": r"\b(easier|gentler|lighter|less intense|fewer sets)\b",
+        "simplify": r"\b(simplify|simpler|plain language|shorter instructions)\b",
         "upper": r"upper[ -]body|more arm",
         "replace": r"\b(replace|swap|substitute)\b",
         "rest": r"\b(recovery|recover|rest|day off)\b",
