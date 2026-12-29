@@ -497,6 +497,70 @@ def test_restarted_window(sprint, monkeypatch):
     assert create_service().store is None
 
 
+@pytest.mark.parametrize("version", ["2025-11-25", "2025-06-18", "2025-03-26"])
+def test_cowork_hosted_handshake_and_one_read(sprint, version):
+    with TestClient(create_service(), base_url=ROOT) as c:
+        h = review(c)
+        h["x-repsense-confirm"] = "yes"
+        week = dict(
+            schema="repsense.week.v1",
+            fictional=True,
+            currentPlannedSessions=3,
+            loggedSessions=2,
+            loggedMinutes=27,
+        )
+        assert c.post("/review/api/week", headers=h, json=week).status_code == 204
+        c.cookies.clear()
+        headers = {"Accept": "application/json, text/event-stream"}
+
+        def send(method, **params):
+            body = {"jsonrpc": "2.0", "method": method, "params": params}
+            if not method.startswith("notifications/"):
+                body["id"] = "one"
+            response = c.post("/mcp", json=body, headers=headers)
+            assert response.headers["cache-control"] == "no-store"
+            return response
+
+        assert send("tools/list").status_code == 401
+        headers["Authorization"] = "Bearer " + "c" * 64
+        assert c.get("/mcp", headers=headers).status_code == 405
+        init = send(
+            "initialize",
+            protocolVersion=version,
+            capabilities={},
+            clientInfo={"name": "offline", "version": "1"},
+        )
+        assert init.json()["result"]["protocolVersion"] == version
+        headers["MCP-Protocol-Version"] = "invalid"
+        assert send("tools/list").status_code == 400
+        if version == "2025-03-26":
+            del headers["MCP-Protocol-Version"]
+        else:
+            headers["MCP-Protocol-Version"] = version
+        assert send("notifications/initialized").status_code == 202
+        assert send("ping").json()["result"] == {}
+        info = send("tools/list", _meta={"progressToken": "test"}).json()["result"]
+        assert [tool["name"] for tool in info["tools"]] == ["reviewed_week"]
+        assert info["tools"][0]["annotations"]["readOnlyHint"]
+        assert (
+            "error"
+            in send("tools/call", name="reviewed_week", arguments={"subject": "other"}).json()
+        )
+        result = send(
+            "tools/call",
+            name="reviewed_week",
+            arguments={},
+            _meta={"progressToken": 1, "subject": "other"},
+        ).json()["result"]
+        assert json.loads(result["content"][0]["text"]) == week
+        if version == "2025-03-26":
+            assert "structuredContent" not in result
+        else:
+            assert result["structuredContent"] == week
+        assert send("tools/call", name="reviewed_week").status_code == 401
+        assert sprint.calls == 0
+
+
 def test_private_week(sprint):
     from app.weekly_connector import VERSION
 

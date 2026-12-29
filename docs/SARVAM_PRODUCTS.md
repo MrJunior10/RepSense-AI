@@ -1,6 +1,6 @@
 # Sarvam integration decisions
 
-The owner reports all eleven product points and an assessment of 46/50. Nine products have owner-operated live evidence plus partial live verification for Voice Agents. External Cowork and hosted live acceptance remain pending.
+The owner reports all eleven product points and an assessment of 46/50. Ten products have owner-operated live evidence. External Cowork and hosted live acceptance remain pending.
 
 ## Costs and access
 
@@ -19,7 +19,7 @@ Check the [current rate card](https://docs.sarvam.ai/api/getting-started/pricing
 |Document AI|Owner verified extraction of four exercises in the fictional PDF|Approved|Compare every numerical field and confirm retention|
 |Content Studio|Live verified locally by the owner. Sarvam dubbed the Bulbul Wall push-up lesson into Hindi. RepSense recovered the completed export and played it in Academy.|Approved|Tamil and hosted live playback remain unverified.|
 |[Token Factory](https://docs.sarvam.ai/api/token-factory)|Owner verified both EmbeddingGemma 2 retrieval and [Gemma 4 31B](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) review|Approved|Broader retrieval and review quality|
-|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|Owner confirmed v1 connected and played audible speech locally. Slow startup and overlapping speech reported.|Approved|Live timing, interruption behavior and two-way conversation after offline fixes|
+|[Voice Agents](https://docs.sarvam.ai/voice-agents/deploy/sdks/python)|Owner confirmed local live acceptance of v1. Implementation frozen at checkpoint `9c4b3eb`.|Approved|Hosted live verification|
 |[Indus Cowork](https://www.sarvam.ai/products/indus-cowork)|Local export, private skill and unmounted MCP subset verified with fictional data|Approved|Protocol and identity compatibility, private host approval and authorized Cowork test|
 
 [Managed Agents CLI](https://docs.sarvam.ai/managed-agents/cli/commands) expressly separates Cowork-built agents from Managed Agents. The local export demonstrates the handoff only. The external connection remains unverified.

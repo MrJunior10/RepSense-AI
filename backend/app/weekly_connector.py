@@ -13,6 +13,8 @@ from .ledger import Denied, digest
 from .weekly_tool import TOOL, Weekly, WeeklyGrant
 
 VERSION = "2025-11-25"
+LEGACY = "2025-03-26"
+HTTP_VERSIONS = (VERSION, "2025-06-18", LEGACY)
 
 
 def unique(pairs):
@@ -59,7 +61,7 @@ async def rpc(request, stage, advance, read):
     headers = {"Cache-Control": "no-store"}
     if "origin" in request.headers or request.url.query:
         return Response(status_code=403, headers=headers)
-    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         return Response(status_code=415, headers=headers)
     data = bytearray()
     async for chunk in request.stream():
@@ -78,7 +80,11 @@ async def rpc(request, stage, advance, read):
         params = message.get("params", {})
         if type(params) is not dict or type(method) is not str:
             raise ValueError
-        if method != "initialize" and request.headers.get("mcp-protocol-version") != VERSION:
+        # Client metadata never controls identity, grant selection or tool arguments.
+        if type(params.pop("_meta", {})) is not dict:
+            raise ValueError
+        version = request.headers.get("mcp-protocol-version", LEGACY)
+        if version not in HTTP_VERSIONS:
             raise ValueError
         if (
             method == "notifications/initialized"
@@ -107,7 +113,8 @@ async def rpc(request, stage, advance, read):
         info = params.get("clientInfo")
         if (
             set(params) != {"protocolVersion", "clientInfo", "capabilities"}
-            or params["protocolVersion"] != VERSION
+            or not isinstance(params["protocolVersion"], str)
+            or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", params["protocolVersion"])
             or type(params["capabilities"]) is not dict
             or type(info) is not dict
             or not all(
@@ -115,14 +122,17 @@ async def rpc(request, stage, advance, read):
             )
         ):
             return reply(error={"code": -32602, "message": "Invalid initialization"})
+        requested = params["protocolVersion"]
         advance("starting")
         return reply(
             result={
-                "protocolVersion": VERSION,
+                "protocolVersion": requested if requested in HTTP_VERSIONS else VERSION,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "repsense-week", "version": "1"},
             }
         )
+    if method == "ping" and not params:
+        return reply(result={})
     if stage in ("ready", None) and method == "tools/list" and not params:
         return reply(result={"tools": [TOOL]})
     if stage in ("ready", None) and method == "tools/call":
@@ -133,6 +143,9 @@ async def rpc(request, stage, advance, read):
         except PermissionError:
             return Response(status_code=401, headers=headers)
         advance("consumed")
+        if version == LEGACY:
+            # The original Streamable HTTP schema supports text results only.
+            result = {"content": result["content"]}
         return reply(result=result)
     return reply(error={"code": -32601, "message": "Method unavailable"})
 
