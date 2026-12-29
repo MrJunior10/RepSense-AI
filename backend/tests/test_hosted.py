@@ -497,6 +497,79 @@ def test_restarted_window(sprint, monkeypatch):
     assert create_service().store is None
 
 
+def test_hosted_activation_isolates_agents(assets, monkeypatch):
+    from io import BytesIO
+
+    import package_academy
+    from app import main
+
+    settings = {
+        "ACCESS": "hackathon",
+        "MODE": "live",
+        "KEY_SOURCE": "mount",
+        "EPHEMERAL": "accept-reset",
+        "UNTIL": str(int(time.time()) + 7200),
+        "REVIEWERS": json.dumps({digest("a" * 64): "owner"}),
+        "BUDGET_MILLI": "40000",
+        "COSTS_MILLI": '{"coach":1000,"companion/session":5000}',
+        "VOICE": "on",
+        "TTS_MODEL": "bulbul:v3",
+        "TTS_SPEAKER": "shubh",
+        "DISCUSSION_TURNS": "3",
+        "DISCUSSION_SECONDS": "90",
+        "DISCUSSION_PHRASE": "6",
+        "DOCUMENT_AI": "on",
+        "GEMMA": "on",
+        "DUBBING": "on",
+        "PRIVATE_AUDIO": "mount",
+        "DUB_STORAGE_HOST": "saas-prod-studio-app.s3.amazonaws.com",
+        "DUB_MAX_JOBS": "1",
+        "COMPANION": "on",
+        "AGENT_ORG": "org",
+        "AGENT_WORKSPACE": "workspace",
+        "AGENT_APP": "app",
+        "AGENT_VERSION": "1",
+        "AGENT_POLICY": "fitness-v1:1",
+        "AGENT_WS_HOST": "apps.sarvam.ai",
+    }
+    for name, value in settings.items():
+        monkeypatch.setenv("REPSENSE_" + name, value)
+    monkeypatch.delenv("REPSENSE_COWORK_KEYS", raising=False)
+    monkeypatch.setattr(package_academy, "mounted", lambda: {"press": b"fixture"})
+    files = {"SARVAM_API_KEY": b"models-fixture"}
+    original = Path.open
+
+    def synthetic(path, *args, **kwargs):
+        if path.parent == Path("/etc/secrets"):
+            if path.name not in files:
+                raise FileNotFoundError
+            return BytesIO(files[path.name])
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", synthetic)
+    with pytest.raises(RuntimeError, match="SARVAM_VOICE_AGENTS_API_KEY"):
+        main._live_key(hosted_agent=True)
+    files["SARVAM_VOICE_AGENTS_API_KEY"] = b"models-fixture"
+    with pytest.raises(RuntimeError, match="separate"):
+        main._live_key(hosted_agent=True)
+    files["SARVAM_VOICE_AGENTS_API_KEY"] = b"agents-fixture"
+    captured = []
+    monkeypatch.setattr(main, "Samvaad", lambda s, key: captured.append(key) or Injected())
+    with TestClient(create_service(), base_url=ROOT) as c:
+        assert c.get("/api/health").json()["mode"] == "mock"
+        assert c.get("/review/api/health").status_code == 401
+        headers = review(c)
+        health = c.get("/review/api/health", headers=headers)
+        assert health.json()["mode"] == "live"
+        assert health.headers["x-repsense-companion"] == "on"
+        assert health.headers["x-repsense-review"] == "on"
+        assert c.get("/review/api/voice", headers=headers).json()["enabled"]
+        assert c.post("/mcp", json={}).status_code != 200
+        assert len(captured) == 1 and captured[0].get_secret_value() == "agents-fixture"
+        assert main._live_key().get_secret_value() == "models-fixture"
+        assert "fixture" not in health.text
+
+
 @pytest.mark.parametrize("version", ["2025-11-25", "2025-06-18", "2025-03-26"])
 def test_cowork_hosted_handshake_and_one_read(sprint, version):
     with TestClient(create_service(), base_url=ROOT) as c:

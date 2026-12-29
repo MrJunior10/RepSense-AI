@@ -43,15 +43,18 @@ def configured_coach() -> Coach:
     return SarvamCoach(_live_key())
 
 
-def _live_key() -> SecretStr:
+def _live_key(*, hosted_agent: bool = False) -> SecretStr:
+    if hosted_agent and os.getenv("REPSENSE_KEY_SOURCE") != "mount":
+        raise RuntimeError("Hosted Voice Agents requires a dedicated secret file.")
     if os.getenv("REPSENSE_KEY_SOURCE") == "mount":
+        filename = "SARVAM_VOICE_AGENTS_API_KEY" if hosted_agent else "SARVAM_API_KEY"
         try:
-            with Path("/etc/secrets/SARVAM_API_KEY").open("rb") as file:
+            with (Path("/etc/secrets") / filename).open("rb") as file:
                 key = file.read(1025).decode("ascii").strip()
             if len(key) > 1023:
                 raise ValueError
         except (OSError, ValueError):
-            raise RuntimeError("Check the live runtime mount.") from None
+            raise RuntimeError(f"Check the {filename} runtime mount.") from None
     else:
         key = os.getenv("SARVAM_API_KEY", "").strip()
     if (
@@ -59,7 +62,11 @@ def _live_key() -> SecretStr:
         or key == "replace-with-backend-runtime-secret"
         or not all(33 <= ord(char) <= 126 for char in key)
     ):
+        if hosted_agent:
+            raise RuntimeError("Check the dedicated Voice Agents secret file.")
         raise RuntimeError("Live mode requires SARVAM_API_KEY in the backend runtime.")
+    if hosted_agent and SecretStr(key) == _live_key():
+        raise RuntimeError("Voice Agents and Models require separate mounted keys.")
     return SecretStr(key)
 
 
@@ -275,7 +282,9 @@ def create_app(
     ):
         settings = Settings.configured()
         if settings:
-            companion = Samvaad(settings, _live_key())
+            companion = Samvaad(
+                settings, _live_key(hosted_agent=True) if hosted_host else _live_key()
+            )
     companion_status = "on" if companion else "off"
     if (
         provider.mode == "live"

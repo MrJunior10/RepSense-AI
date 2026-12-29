@@ -1,6 +1,59 @@
 # RepSense AI · hackathon release handoff
 
-**Checkpoint `9c4b3eb` on main and hackathon-checkpoint.** The public Render service returned mock mode and readiness 204. Both `/review/api/health` and `/mcp` returned 404 before private activation. The deployed commit has not been independently confirmed. The Cowork compatibility update is local. Ten integrations have owner-reported local live acceptance. Hosted acceptance and the external Cowork read remain pending.
+**Render checkpoint `3ea0195`.** The owner verified readiness 204, public mock mode, protected review 401, MCP GET 405 and anonymous MCP POST 401. Cowork passed live acceptance via the personal Custom API. Keep its configuration frozen. The ten core integrations passed local live acceptance and still require hosted verification.
+
+### Cowork Custom API acceptance
+
+The accepted **RepSense Weekly Insights** Custom API uses personal Bearer authentication on `repsense-ai.onrender.com`. Retain the saved token, `REPSENSE_COWORK_KEYS` and its owner mapping. No re-registration or retest is required. The original fictional example prompt is retained for reference.
+
+> Use the RepSense Weekly Insights Custom API from code. I authorize one read of the fictional weekly snapshot I just approved. Make exactly one HTTPS POST to https://repsense-ai.onrender.com/mcp with Content-Type application/json and the JSON body below. Let Cowork inject the saved Bearer token. Never ask for or display credentials, headers or cookies. Do not use an MCP connector, follow redirects, retry, fetch other data or invent results. On a non-200 response or JSON-RPC error, report only the HTTP status and any numeric RPC error code, then stop. On success, parse result.structuredContent or parse result.content[0].text as JSON. If fictional is not true, stop without showing any values. Show the actual HTTP status, returned JSON-RPC id and fictional weekly totals. Compare logged sessions with the plan and suggest one scheduling change. Keep the code execution result visible.
+>
+> `{"jsonrpc":"2.0","id":"weekly-demo-1","method":"tools/call","params":{"name":"reviewed_week","arguments":{}}}`
+
+The successful path is a Custom API call to `/mcp`. Native MCP connector registration was not verified. Never include credentials or private summaries in evidence.
+
+## Final owner deployment
+
+Local release checks passed for the frontend build, 15 targeted backend cases and a simulated hosted startup with the production frontend, isolated synthetic credentials and all three pinned Academy recordings. The local mock walkthrough covers plan approval, exercise guidance, a manually logged 12-minute session, progress and an easier Bengali follow-up. It does not demonstrate live provider responses or physical tracking.
+
+Keep the Free Docker service, `/readyz`, one worker, the existing invitation digest and the general Models secret file. The hosted key change must be in the selected build **before** enabling Companion. Add `SARVAM_VOICE_AGENTS_API_KEY` as a separate Render secret file containing the dedicated Voice Agents key. Missing or reused keys fail startup when the managed agent is configured. Add the three verified Academy files using step 3 below. Keep keys and file contents out of Git, chat, logs and recordings.
+
+**Use this final configuration instead of the earlier staging example below.** Retain both existing digest mappings, add one unique invitation digest and alias per judge, and replace the time and agent placeholders privately. These reservations are policy values, not provider prices. Verify the remaining budget before activation. One managed call, document import, independent review and dubbing job are each shared across all reviewers per process.
+
+```dotenv
+REPSENSE_HOST=repsense-ai.onrender.com
+PORT=10000
+REPSENSE_ACCESS=hackathon
+REPSENSE_MODE=live
+REPSENSE_KEY_SOURCE=mount
+REPSENSE_EPHEMERAL=accept-reset
+REPSENSE_REVIEWERS=<existing owner mapping plus distinct judge digests>
+REPSENSE_COWORK_KEYS=<existing personal mapping unchanged>
+REPSENSE_UNTIL=<fresh Unix seconds up to 24 hours ahead>
+REPSENSE_BUDGET_MILLI=40000
+REPSENSE_COSTS_MILLI={"coach":1000,"plan":1000,"plan/translate":5000,"plan/review":2000,"voice/transcribe":1000,"voice/discussion":1000,"voice/synthesize":4000,"exercises/search":1000,"plan/adapt":1000,"journal/dictate":1000,"import":5000,"academy/dub":8000,"companion/session":5000}
+REPSENSE_VOICE=on
+REPSENSE_TTS_MODEL=bulbul:v3
+REPSENSE_TTS_SPEAKER=shubh
+REPSENSE_DISCUSSION_TURNS=3
+REPSENSE_DISCUSSION_SECONDS=90
+REPSENSE_DISCUSSION_PHRASE=6
+REPSENSE_GEMMA=on
+REPSENSE_DOCUMENT_AI=on
+REPSENSE_PRIVATE_AUDIO=mount
+REPSENSE_DUBBING=on
+REPSENSE_DUB_STORAGE_HOST=saas-prod-studio-app.s3.amazonaws.com
+REPSENSE_DUB_MAX_JOBS=1
+REPSENSE_COMPANION=on
+REPSENSE_AGENT_ORG=<organisation ID>
+REPSENSE_AGENT_WORKSPACE=<workspace ID>
+REPSENSE_AGENT_APP=<agent ID>
+REPSENSE_AGENT_VERSION=1
+REPSENSE_AGENT_POLICY=fitness-v1:1
+REPSENSE_AGENT_WS_HOST=apps.sarvam.ai
+```
+
+Use the approved commit, stage Render variables with **Save only**, then manually deploy that exact revision. Keep `REPSENSE_HOST=repsense-ai.onrender.com`, `PORT=10000`, `REPSENSE_ACCESS=hackathon`, `REPSENSE_MODE=live`, `REPSENSE_KEY_SOURCE=mount`, `REPSENSE_EPHEMERAL=accept-reset` and `REPSENSE_REVIEWERS` unchanged. Set a fresh expiry immediately before deployment, at most 24 hours from now. Verify public mock, anonymous reviewer denial and signed-in live health. The signed-in health response should report `X-RepSense-Companion: on`, `X-RepSense-Review: on` and `X-RepSense-Dubbing: pinned`. Health checks do not prove paid functionality. For rollback, restore demo/mock, remove private settings and mounts, and redeploy.
 
 ## Evidence and owner acceptance
 
@@ -18,7 +71,7 @@ The [historical evidence](SARVAM_PRODUCTS.md) is owner-reported. Each row has of
 | Document AI | PDF/PNG validation, job isolation and structured preview | Yes, four exercises | Pending | Import the example PDF, compare all four rows and quantities before acceptance. Reject unsupported input |
 | Content Studio | Verified Bulbul source, signed S3 transfers, Hindi export, 24-bit WAV conversion and Academy playback | Owner verified locally through recovery of the completed Wall push-up export | Pending | Preserve the Hindi result. Tamil unverified |
 | Voice Agents | Committed multilingual v1. Owner confirmed local live acceptance passed. Implementation frozen at checkpoint `9c4b3eb`. | Yes, local | Pending | Retain the accepted implementation. |
-| Cowork | Personal Bearer authentication, one approved read, revocation and cross-user isolation tested offline. | No external connection verified | Pending | Confirm authentication, then test one fictional read below. |
+| Cowork | Private Custom API using the one-use grant and a separate personal token. | Yes | Owner confirmed live acceptance | Frozen. Keep the existing key-to-owner mapping. |
 
 **Judge sequence.** Use a private window at `https://repsense-ai.onrender.com/review` only after activation. Send an individual invitation separately via a private channel. Never put it in the URL. Consent and confirm live mode. No account registration. The session lasts up to 20 minutes and a second login with the same invitation replaces it. Finish with **End live review**. Work is tab-local, so avoid reloads.
 
@@ -32,7 +85,7 @@ The [historical evidence](SARVAM_PRODUCTS.md) is owner-reported. Each row has of
 - In Sarvam, select the right organisation. Inspect **Settings → Billing → Credits Left**, **Plans & pricing**, **Usage** and the workspace data policy. Verify promotional terms, remaining project ceiling after previous use, product coverage, rates, rounding, retention, no auto-recharge and no postpaid contract. [Standard billing](https://docs.sarvam.ai/api/platform/billing) shares prepaid credits across the organisation and stops API requests at 402 without automatic top-up. [Enterprise Voice Agents](https://docs.sarvam.ai/voice-agents/pricing) can be postpaid. The reported ₹1,000 balance and specific promotion are unverified. Keep the project total within 1,100 credits across all processes and other callers. No purchases.
 - **Studio.** Check the previous Wall push-up job and Usage, including whether a usable export already exists. The earlier incident predates stage reporting. Confirm Dubbing API entitlement, rights, retention, English to Hindi, preset Ishita, cloning disabled and exact signed upload and download destinations with Sarvam. [Workflow](https://docs.sarvam.ai/creative/api/dubbing/overview) · [preset](https://docs.sarvam.ai/creative/api/dubbing/how-to/choose-a-voice) · [billing](https://docs.sarvam.ai/creative/api/dubbing/faq). The 4.864 s press clip at ₹40/min would be about ₹3.33 for five billed seconds before tax. Confirm rounding and terms.
 - **Voice Agents.** Follow the [multilingual policy and local startup instructions](COMPANION_INSTRUCTIONS.md). Review all eleven greetings and the agent's language allowlist before binding the approved version. One 45 s call is one pulse, ₹3.50 on the documented pay-as-you-go rate.
-- **Cowork.** [Cowork's announcement](https://docs.sarvam.ai/changelog/2026/11/30) lists personal keys. Check the actual authentication menu for a personal key that sends an Authorization Bearer header and private visibility. RepSense does not implement an OAuth authorization server or dynamic client registration. If only OAuth or shared credentials are available, leave the connector disabled. Never put a key in a URL or use unauthenticated access. The [weekly instructions](../frontend/src/planner/cowork/SKILL.md) and approved download in a private Cowork chat are a manual alternative only.
+- **Cowork.** Retain the accepted personal Custom API, 60-second read grant and server-side consent checks. Never share the owner token with reviewers.
 
 ## One free Render Docker service
 
@@ -96,22 +149,15 @@ These are suggested **reservations**, in thousandths of a credit. Validate each 
 | Review and import | `REPSENSE_GEMMA=on`, `REPSENSE_DOCUMENT_AI=on` |
 | Academy | `REPSENSE_PRIVATE_AUDIO=mount` enables the verified pack. For approved live dubbing use `REPSENSE_DUBBING=on`, `REPSENSE_DUB_STORAGE_HOST=saas-prod-studio-app.s3.amazonaws.com` and `REPSENSE_DUB_MAX_JOBS=3`. The shared limit defaults to 3 and accepts 1–5. Each job requires separate consent. Failed attempts count. |
 | Companion | Voice on plus `REPSENSE_COMPANION=on`, `REPSENSE_AGENT_ORG=<org>`, `REPSENSE_AGENT_WORKSPACE=<workspace>`, `REPSENSE_AGENT_APP=<app ID>`, `REPSENSE_AGENT_VERSION=<positive integer>`, `REPSENSE_AGENT_POLICY=fitness-v1:<same integer>`, `REPSENSE_AGENT_WS_HOST=<exact hostname>` |
-| Cowork | Only for a verified private client, add `REPSENSE_COWORK_KEYS={"<separate personal key digest>":"owner"}`. Otherwise omit the variable entirely |
+| Cowork | Preserve `REPSENSE_COWORK_KEYS` unchanged. Keep the matching owner alias in `REPSENSE_REVIEWERS`. |
 
 The existing reviewer profile still requires `/data/review.db` and a persistent ledger. Temporary mode uses a new private SQLite file per process, max 100 credits, 40 per person, two active operations globally and one per alias, 16/8 reservations per minute and tighter feature limits. Failed attempts can consume allowance. Review, import and managed conversation each allow one operation across all reviewers. Dubbing allows one active job and four starts per minute, subject to the shared limit and remaining budget. At 8,000 milli-credits per reservation, three attempts reserve up to 24 credits. **Restarts, overlapping releases and free spin-down can reset or duplicate allowances.** The ledger cannot guarantee total spend. Reconcile dashboard usage before any reactivation. Expiry blocks new private access, active calls are checked every two seconds, submitted jobs may continue to incur charges, and a cold start after expiry serves only demo. Disable live flags, restore demo/mock, remove secrets, invitations and keys, redeploy and verify public mock after judging. Revoke keys if compromised.
-
-### Private Cowork registration
-
-1. Keep the existing Free Docker service. The public mock route alone cannot serve MCP. Use the hackathon settings above with an owner invitation and **a different** Cowork key. Set `REPSENSE_COWORK_KEYS` to a JSON object mapping the SHA-256 digest of the personal key to the same alias as the invitation. No Cowork cost entry is required. Retain approved settings for other products. The hosted launcher currently uses a single Sarvam mount, so the dedicated local Voice Agents key needs separate handling before hosted voice acceptance.
-2. Checkpoint `9c4b3eb` accepts only MCP 2025-11-25 with a strict request shape. The local update supports 2025-11-25, 2025-06-18 and 2025-03-26, metadata and ping. Only with owner approval, deploy the chosen revision once. **Save only** stages Render variables for the next deploy. A push to main can trigger it. Check `/readyz` returns 204, `/api/health` returns mock, anonymous `/review/api/health` returns 401 and a cookie-free POST to `/mcp` without authorization returns 401. GET on an enabled `/mcp` returns 405 because it uses JSON POST without an SSE stream.
-3. In Cowork, add **RepSense Weekly Insights**. Use **Only me**, Server URL `https://repsense-ai.onrender.com/mcp`, Streamable HTTP, personal Bearer authentication. For a Bearer field enter only the raw personal key. For a custom header use name `Authorization` and value `Bearer <raw personal key>` with one space. Leave OAuth fields blank. Test before granting any read. The only tool should be `reviewed_week` with no arguments.
-4. Open `https://repsense-ai.onrender.com/review` privately and sign in with the matching invitation. Keep that 20-minute session open. Warm the service before authorizing the 60-second read. Logout, replacement login, expiry, revocation or restart invalidates the pending read.
 
 ## Controlled owner-only tests
 
 - **Studio** → Academy → Wall push-up. Listen to the English source first. Confirm Hindi, rights and billing, authorize once and submit once. Stay on the page for up to three minutes. Verify an intelligible Hindi exercise cue in the returned player. The API sequence is create → signed raw WAV PUT without API key → start → live-status → fresh matching audio export → signed download. No redirects or retries. On failure record only stage/category/status. Check the previous job and charges before any further action. A storage error needs exact host and signed PUT permission confirmation from support.
 - **Managed agent** → Voice Companion → English → authorize microphone and Start conversation. Ask for a gentle no-equipment warm-up. Interrupt playback with “हिंदी में बताइए”. Verify relevant Hindi speech, mute, unmute and End session before 45 seconds. Check the mic indicator clears, the dashboard records exactly one interaction and no reconnection occurs. Mock rehearsal and AI Coach discussion are separate.
-- **Cowork** → Connectors → custom connector. Only after compatibility and approval, use `https://repsense-ai.onrender.com/mcp`, private visibility, personal Bearer key, connection test and attach in Agent Builder with the weekly instructions. Sign in to the matching reviewer account. Progress & Insights → Weekly review for Cowork → leave fictional example selected. Inspect the exact numbers, then allow one read. In Cowork request “Use reviewed_week once for this approved fictional summary. Compare logged sessions with target and suggest one small scheduling change.” Verify 2 of 3 sessions and 27 minutes, no reflection or journal text. Test replay, expiry at 60 s, revoke and wrong identity. Never publish a shared token. Cowork's own usage is outside this ledger.
+- **Cowork** passed via the hosted Custom API. No new connector setup or external call is required.
 
 ## Reproduction
 
